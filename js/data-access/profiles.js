@@ -20,6 +20,46 @@ export async function fetchProfile({ id, username }) {
   return result(error, data);
 }
 
+export async function fetchFollowStats(profileId, viewerId = null) {
+  const sb = getClient();
+  if (!sb) throw new Error('Orvya is not connected yet.');
+  const queries = [
+    sb.from('follows').select('follower_id', { count: 'exact', head: true }).eq('followed_id', profileId),
+    sb.from('follows').select('followed_id', { count: 'exact', head: true }).eq('follower_id', profileId),
+  ];
+  if (viewerId && viewerId !== profileId) {
+    queries.push(sb.from('follows').select('followed_id').eq('follower_id', viewerId).eq('followed_id', profileId).maybeSingle());
+  }
+  const [followers, following, relationship] = await Promise.all(queries);
+  if (followers.error) throw followers.error;
+  if (following.error) throw following.error;
+  if (relationship?.error) throw relationship.error;
+  return {
+    followers: followers.count || 0,
+    following: following.count || 0,
+    isFollowing: !!relationship?.data,
+  };
+}
+
+export async function followCreator(profileId) {
+  const sb = getClient();
+  if (!sb) throw new Error('Orvya is not connected yet.');
+  const { error } = await sb.from('follows').insert({ followed_id: profileId });
+  if (error) throw error;
+}
+
+export async function unfollowCreator(profileId) {
+  const sb = getClient();
+  if (!sb) throw new Error('Orvya is not connected yet.');
+  const { data: userData, error: userError } = await sb.auth.getUser();
+  if (userError) throw userError;
+  if (!userData?.user) throw new Error('Sign in to continue.');
+  const { error } = await sb.from('follows').delete()
+    .eq('follower_id', userData.user.id)
+    .eq('followed_id', profileId);
+  if (error) throw error;
+}
+
 /** Client-side checks give instant feedback; the database repeats every rule (CHECK constraints), so these are not the security boundary. */
 export function validateProfile(v) {
   const rules = { display_name: [required('Display name'), maxLength(60, 'Display name')], bio: [maxLength(500, 'Bio')], location: [maxLength(100, 'Location')], headline: [maxLength(120, 'Headline')],

@@ -29,7 +29,7 @@ describe('structure and exposure', () => {
   });
   it('anon can execute only the intended functions', async () => {
     const r = await su("select n.nspname||'.'||p.proname as f from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and has_function_privilege('anon', p.oid, 'execute') order by 1");
-    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.record_ad_event']);
+    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.community_feed_page', 'public.record_ad_event']);
   });
   it('anon has no table privileges on private/sensitive tables', async () => {
     for (const t of ['user_roles', 'account_restrictions', 'moderation_actions', 'user_blocks', 'saved_items', 'notifications', 'notification_preferences', 'reports', 'ad_events', 'business_members'])
@@ -95,7 +95,8 @@ describe('posts', () => {
   it('anonymous insert is denied; invalid data is rejected by constraints', async () => {
     await denied(null, "insert into public.posts (content, category) values ('x','general')");
     await fails(U.alice, "insert into public.posts (content, category) values ('   ','general')");
-    await fails(U.alice, "insert into public.posts (content, category) values ('ok','not_a_category')");
+    const assigned = (await rows(U.alice, "insert into public.posts (content, category) values ('Football match this weekend','not_a_category') returning category"))[0];
+    assert.equal(assigned.category, 'sports', 'the creator-supplied category is replaced with the text-derived category');
   });
   it('anon sees published posts only; pending/removed are hidden from the public', async () => {
     await su("insert into public.posts (author_id, content, category, status) values ($1,'secret pending','general','pending'), ($1,'removed one','general','removed')", [U.bob]);
@@ -418,9 +419,11 @@ describe('notifications, preferences, reports, audit', () => {
 
 describe('politics category and the review switch', () => {
   let pp;
-  it('politics is an accepted category; unknown categories are still rejected', async () => {
-    pp = (await rows(U.alice, "insert into public.posts (content, category) values ('Town hall about local roads next week','politics') returning id, status, published_at"))[0];
-    assert.equal((await fails(U.alice, "insert into public.posts (content, category) values ('x','astrology')")).code, '23514');
+  it('politics is assigned from text, regardless of the creator-supplied category', async () => {
+    pp = (await rows(U.alice, "insert into public.posts (content, category) values ('Politics town hall about local roads next week','sports') returning id, category, status, published_at"))[0];
+    assert.equal(pp.category, 'politics');
+    const changed = (await rows(U.alice, "update public.posts set category='sports' where id=$1 returning category", [pp.id]))[0];
+    assert.equal(changed.category, 'politics', 'a creator cannot override the automatic category on edit');
   });
   it('politics posts start pending with no publish date: invisible to the public, visible to the author and moderators', async () => {
     assert.equal(pp.status, 'pending'); assert.equal(pp.published_at, null);
@@ -439,12 +442,12 @@ describe('politics category and the review switch', () => {
     assert.equal(r.status, 'published'); assert.ok(r.published_at);
   });
   it('editing an approved politics post, or moving a normal post into politics, sends it back to review', async () => {
-    await rows(U.alice, "update public.posts set content='Town hall about local roads: new date' where id=$1", [pp.id]);
+    await rows(U.alice, "update public.posts set content='Politics town hall about local roads: new date' where id=$1", [pp.id]);
     assert.equal((await su('select status from public.posts where id=$1', [pp.id]))[0].status, 'pending');
     const n = (await rows(U.bob, "insert into public.posts (content, category) values ('A normal post','general') returning id"))[0];
     await rows(U.bob, "update public.posts set content='Edited normal post' where id=$1", [n.id]);
     assert.equal((await su('select status from public.posts where id=$1', [n.id]))[0].status, 'published', 'non-reviewed categories are unaffected');
-    await rows(U.bob, "update public.posts set category='politics' where id=$1", [n.id]);
+    await rows(U.bob, "update public.posts set content='Politics update to a normal post' where id=$1", [n.id]);
     assert.equal((await su('select status from public.posts where id=$1', [n.id]))[0].status, 'pending');
   });
   it('the switch is public to read but changeable only by admins, with a reason, and is audited', async () => {
@@ -459,10 +462,10 @@ describe('politics category and the review switch', () => {
     assert.equal((await su("select count(*)::int n from public.moderation_actions where action like 'set_review:false:politics' and moderator_id=$1", [U.admin]))[0].n, 1);
   });
   it('with review off, politics posts publish immediately like any other (and can be switched back on)', async () => {
-    const r = (await rows(U.carol, "insert into public.posts (content, category) values ('Open discussion','politics') returning status")) [0];
+    const r = (await rows(U.carol, "insert into public.posts (content, category) values ('Open politics discussion','general') returning status")) [0];
     assert.equal(r.status, 'published');
     await rows(U.admin, "select public.admin_set_category_review('politics', true, 'Election period')");
-    assert.equal((await rows(U.carol, "insert into public.posts (content, category) values ('Another','politics') returning status"))[0].status, 'pending');
+    assert.equal((await rows(U.carol, "insert into public.posts (content, category) values ('Another politics update','general') returning status"))[0].status, 'pending');
   });
   it('reports accept misinformation and hate_or_violence reasons; invented reasons are rejected', async () => {
     const p = (await su("select id from public.posts where category='politics' limit 1"))[0];
@@ -548,8 +551,8 @@ describe('video posts (migration 0010)', () => {
     assert.equal((await fails(U.alice, "insert into public.posts (content, category, video_path, video_duration_seconds) values ('Too long','general',$1,3601)", [`${U.alice}/long.mp4`])).code, '23514');
   });
   it('editing a video post in Politics sends it back to review; staff service writes are unaffected', async () => {
-    const p = (await rows(U.carol, "insert into public.posts (content, category, video_path) values ('Pending video','general',$1) returning id", [`${U.carol}/v.mp4`]))[0];
-    // The insert trigger makes non-reviewed categories published; move it into Politics as an author => pending.
+    const p = (await rows(U.carol, "insert into public.posts (content, category, video_path) values ('Pending politics video','general',$1) returning id", [`${U.carol}/v.mp4`]))[0];
+    // The category is assigned from text and reviewed before it can appear publicly.
     await rows(U.carol, "update public.posts set category='politics' where id=$1", [p.id]);
     assert.equal((await su('select status from public.posts where id=$1', [p.id]))[0].status, 'pending');
     await rows(U.mod, "select public.moderate_set_status('posts', $1, 'published', null)", [p.id]);
@@ -574,5 +577,28 @@ describe('video posts (migration 0010)', () => {
     assert.equal(b.public, true);
     assert.equal(Number(b.file_size_limit), 52428800);
     assert.deepEqual([...b.allowed_mime_types].sort(), ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']);
+  });
+});
+
+describe('ranked community feed (migration 0011)', () => {
+  it('uses follow affinity and engagement while keeping RLS visibility', async () => {
+    const followed = (await rows(U.bob, "insert into public.posts (content, category) values ('Software feed-rank-unique followed creator', 'technology') returning id"))[0];
+    const engaged = (await rows(U.carol, "insert into public.posts (content, category) values ('Software feed-rank-unique engaged creator', 'technology') returning id"))[0];
+    await rows(U.spam, 'insert into public.follows (followed_id) values ($1)', [U.bob]);
+
+    let ranked = await rows(U.spam, "select post_id, total_count from public.community_feed_page('technology', 'feed-rank-unique', 1, 10)");
+    assert.equal(ranked[0].post_id, followed.id, 'a followed creator receives a feed-affinity boost');
+    assert.ok(ranked.every((post) => Number(post.total_count) === 2));
+
+    for (const user of [U.alice, U.bob, U.mod, U.admin, U.adv, U.sus, U.spam]) {
+      await rows(user, 'insert into public.reactions (post_id, reaction_type) values ($1, $2)', [engaged.id, 'like']);
+    }
+    ranked = await rows(U.carol, "select post_id from public.community_feed_page('technology', 'feed-rank-unique', 1, 10)");
+    assert.equal(ranked[0].post_id, engaged.id, 'recent engagement contributes to ranking');
+
+    await su("insert into public.posts (author_id, content, category, status, published_at) values ($1, 'Software feed-rank-unique hidden pending', 'technology', 'pending', null)", [U.carol]);
+    const anonymous = await rows(null, "select post_id, total_count from public.community_feed_page('technology', 'feed-rank-unique', 1, 10)");
+    assert.equal(anonymous.length, 2, 'RLS hides a pending post from anonymous feed results');
+    assert.ok(anonymous.every((post) => Number(post.total_count) === 2));
   });
 });

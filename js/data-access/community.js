@@ -2,6 +2,7 @@
 // pages call these functions and decide how to show loading, empty and error states.
 import { getClient } from '../supabase.js';
 import { extensionFor } from '../community-utils.js';
+import { classifyPostCategory } from '../taxonomy.js';
 
 const POST_COLUMNS = 'id, content, category, location, media_paths, video_path, video_duration_seconds, status, published_at, created_at, author_id, author:profiles!posts_author_id_fkey(id, display_name, username, avatar_url)';
 const COMMENT_COLUMNS = 'id, post_id, content, created_at, author_id, author:profiles!comments_author_id_fkey(id, display_name, username, avatar_url)';
@@ -76,17 +77,24 @@ async function hydratePosts(sb, posts, userId) {
 export async function fetchPostsPage({ q = '', category = 'all', page = 1, pageSize = 8, userId = null } = {}) {
   const sb = client();
   const from = (Math.max(1, page) - 1) * pageSize;
-  const to = from + pageSize - 1;
-  let query = sb.from('posts')
-    .select(POST_COLUMNS, { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false });
-  if (category && category !== 'all') query = query.eq('category', category);
-  if (String(q || '').trim()) query = query.ilike('content', `%${String(q).trim()}%`);
-  const { data, error, count } = await query.range(from, to);
+  const { data: ranked, error } = await sb.rpc('community_feed_page', {
+    p_category: category && category !== 'all' ? category : null,
+    p_search: String(q || '').trim() || null,
+    p_page: Math.max(1, page),
+    p_page_size: pageSize,
+  });
   if (error) throw error;
-  const items = await hydratePosts(sb, data || [], userId);
-  return { items, total: count ?? items.length, hasMore: count != null ? to + 1 < count : items.length === pageSize };
+  const ids = (ranked || []).map((row) => row.post_id);
+  const total = Number(ranked?.[0]?.total_count || 0);
+  let items = [];
+  if (ids.length) {
+    const { data, error: postError } = await sb.from('posts').select(POST_COLUMNS).in('id', ids);
+    if (postError) throw postError;
+    const byId = new Map((data || []).map((post) => [post.id, post]));
+    items = ids.map((id) => byId.get(id)).filter(Boolean);
+  }
+  items = await hydratePosts(sb, items, userId);
+  return { items, total, hasMore: from + ids.length < total };
 }
 
 export async function fetchComments(postId) {
@@ -162,7 +170,7 @@ export function mediaUrl(bucket, path) {
 }
 
 /** Upload images and/or one video, then insert the post. Cleans up uploaded files if the insert fails. */
-export async function createPost({ content, category, location = '', images = [], video = null, videoDurationSeconds = null }) {
+export async function createPost({ content, location = '', images = [], video = null, videoDurationSeconds = null }) {
   const sb = client();
   const user = await currentUser(sb);
   const uploaded = [];
@@ -184,7 +192,7 @@ export async function createPost({ content, category, location = '', images = []
     const duration = video ? Math.min(3600, Math.max(1, Math.round(Number(videoDurationSeconds) || 1))) : null;
     const { data, error } = await sb.from('posts').insert({
       content: content.trim(),
-      category,
+      category: classifyPostCategory(content),
       location: location.trim() || null,
       media_paths: mediaPaths,
       video_path: videoPath,
@@ -198,10 +206,10 @@ export async function createPost({ content, category, location = '', images = []
   }
 }
 
-export async function updatePost(postId, { content, category, location = '' }) {
+export async function updatePost(postId, { content, location = '' }) {
   const sb = client();
   const { data, error } = await sb.from('posts')
-    .update({ content: content.trim(), category, location: location.trim() || null })
+    .update({ content: content.trim(), category: classifyPostCategory(content), location: location.trim() || null })
     .eq('id', postId)
     .select('id, status, published_at')
     .single();

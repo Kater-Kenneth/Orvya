@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOME, MODULES, AUTH, FOOTER_LINKS, BOTTOM_NAV } from '../js/nav-config.js';
 import { POSTS, SIDEBAR, filterPosts, fetchPosts } from '../js/sample/sample-data.js';
-import { CATEGORIES, categoryLabel, categoryTone } from '../js/taxonomy.js';
+import { CATEGORIES, categoryLabel, categoryTone, classifyPostCategory } from '../js/taxonomy.js';
 import { BRAND } from '../js/brand.js';
 import { timeAgo } from '../js/format.js';
 
@@ -92,6 +92,21 @@ test('Politics is wired through: category, tone, neutral sample posts, no real p
   const pol = POSTS.filter((p) => p.category === 'politics'); assert.ok(pol.length >= 2);
   const text = pol.map((p) => p.content + p.author).join(' ');
   assert.ok(!/\b(APC|PDP|LP|NNPP|Tinubu|Atiku|Obi|Buhari|Ortom|Alia)\b/.test(text), 'sample political content must not name real parties or people');
+});
+test('creator profiles use follows and the community feed uses ranked pagination', () => {
+  const profiles = readFileSync(join(root, 'js/data-access/profiles.js'), 'utf8');
+  const profilePage = readFileSync(join(root, 'js/profile-page.js'), 'utf8');
+  const communityData = readFileSync(join(root, 'js/data-access/community.js'), 'utf8');
+  const migration = readFileSync(join(root, 'supabase/migrations/20261030000011_ranked_community_feed.sql'), 'utf8');
+  assert.match(profiles, /fetchFollowStats/);
+  assert.match(profiles, /followCreator/);
+  assert.match(profiles, /unfollowCreator/);
+  assert.match(profilePage, /followers/);
+  assert.match(communityData, /community_feed_page/);
+  assert.match(migration, /security invoker/i);
+  assert.match(migration, /reaction_count/);
+  assert.match(migration, /followed_creator/);
+  assert.equal(classifyPostCategory('A football match'), 'sports');
 });
 test('every tone used in data and nav has a CSS definition', () => {
   const css = readdirSync(join(root, 'css')).map((f) => readFileSync(join(root, 'css', f), 'utf8')).join('\n');

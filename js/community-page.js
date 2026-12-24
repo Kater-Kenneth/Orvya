@@ -3,7 +3,7 @@
 // with text nodes through el(); no untrusted HTML is inserted.
 import { el, icon, avatar, skeleton, emptyState, errorState, toast, openModal, confirmDialog, initDropdown } from './ui.js';
 import { authState, initAuth, isAuthConfigured } from './auth.js';
-import { CATEGORIES, categoryLabel, categoryTone, categoryIsReviewed } from './taxonomy.js';
+import { CATEGORIES, categoryLabel, categoryTone, categoryIsReviewed, classifyPostCategory } from './taxonomy.js';
 import { timeAgo } from './format.js';
 import { REACTION_TYPES, REPORT_REASONS, validateMediaSelection, friendlyCommunityError, formatDuration, postCanEdit, MAX_IMAGES } from './community-utils.js';
 import {
@@ -53,8 +53,9 @@ function mediaGallery(post) {
     const src = postMediaUrl('post-videos', post.video_path);
     return el('div', { class: 'post__video-wrap' },
       el('video', {
-        class: 'post__video', controls: true, preload: 'metadata', playsinline: true,
+        class: 'post__video', controls: true, controlsList: 'nodownload', disablePictureInPicture: true, preload: 'metadata', playsinline: true,
         src, 'aria-label': `Video attached to post by ${post.author?.display_name || 'member'}`,
+        onContextMenu: (event) => event.preventDefault(),
       }),
       el('span', { class: 'video-badge' }, `Video${post.video_duration_seconds ? ` · ${formatDuration(post.video_duration_seconds)}` : ''}`));
   }
@@ -269,7 +270,8 @@ function syncComposer() {
   if (cancel) cancel.hidden = !state.editingId;
   const notice = $('composer-review');
   if (notice) {
-    const category = $('composer-category')?.value || 'general';
+    const category = classifyPostCategory(text?.value || '');
+    $('composer-category-display').textContent = categoryLabel(category);
     const reviewed = state.reviews.has(category) ? state.reviews.get(category) : categoryIsReviewed(category);
     notice.hidden = !reviewed;
     notice.textContent = reviewed ? 'Posts in this category are checked by a moderator before they appear publicly.' : '';
@@ -279,7 +281,6 @@ function syncComposer() {
 function fillComposer(post = null) {
   const text = $('composer-text');
   if (!text) return;
-  $('composer-category').value = post?.category || 'general';
   $('composer-location').value = post?.location || state.user?.user_metadata?.location || '';
   text.value = post?.content || '';
   state.editingId = post?.id || null;
@@ -308,12 +309,9 @@ function resetComposer() {
 
 function wireComposer() {
   const text = $('composer-text');
-  const category = $('composer-category');
   const form = $('composer-form');
   if (!form) return;
-  category.replaceChildren(...CATEGORIES.map((c) => el('option', { value: c.id }, c.label)));
   text.addEventListener('input', syncComposer);
-  category.addEventListener('change', syncComposer);
   $('composer-images').addEventListener('change', (event) => {
     const files = [...event.target.files].slice(0, MAX_IMAGES);
     if (files.length) {
@@ -338,7 +336,7 @@ function wireComposer() {
     preview.replaceChildren();
     if (file) {
       const url = URL.createObjectURL(file);
-      const player = el('video', { controls: true, preload: 'metadata', src: url, class: 'post__video' });
+      const player = el('video', { controls: true, controlsList: 'nodownload', disablePictureInPicture: true, preload: 'metadata', src: url, class: 'post__video', onContextMenu: (e) => e.preventDefault() });
       player.addEventListener('loadedmetadata', () => { state.composerVideoDuration = Number.isFinite(player.duration) ? player.duration : null; });
       preview.append(player, el('p', { class: 't-caption' }, `${file.name} · video`));
       preview.hidden = false;
@@ -362,11 +360,11 @@ function wireComposer() {
     submit.textContent = state.editingId ? 'Saving…' : 'Posting…';
     try {
       if (state.editingId) {
-        const updated = await updatePost(state.editingId, { content, category: category.value, location: $('composer-location').value });
+        const updated = await updatePost(state.editingId, { content, location: $('composer-location').value });
         toast(updated.status === 'pending' ? 'Saved. A moderator will review it before it appears publicly.' : 'Post updated.', 'success');
         resetComposer(); await load(true);
       } else {
-        const created = await createPost({ content, category: category.value, location: $('composer-location').value, images: state.composerImages, video: state.composerVideo, videoDurationSeconds: state.composerVideoDuration });
+        const created = await createPost({ content, location: $('composer-location').value, images: state.composerImages, video: state.composerVideo, videoDurationSeconds: state.composerVideoDuration });
         toast(created.status === 'pending' ? 'Submitted for review. Only you can see it until a moderator approves it.' : 'Posted.', 'success');
         resetComposer(); await load(true);
         if (created.status === 'published') document.getElementById(`post-${created.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });

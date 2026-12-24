@@ -3,7 +3,7 @@
 Status: migrations written and **tested on a local PostgreSQL (PGlite) with a mocked Supabase `auth`/`storage`**. They have **not yet been applied to a real Supabase project**. Do the checks in section 4 after applying.
 
 ## 1. Applying the migrations to your Supabase project
-Files are in `supabase/migrations/`, named in order (`20261024000001_...` to `20261027000009_...`). Apply them in order, once. If you already applied 0001-0008, apply only 0009 (migrations are never edited after they are applied).
+Files are in `supabase/migrations/`, named in order. Apply them in order, once. If you already applied migrations 0001-0010, apply only 0011 (migrations are never edited after they are applied).
 
 **Option A, SQL Editor (simplest):** Supabase dashboard > SQL Editor > paste each file in order > Run. Stop at the first error and tell me the message.
 **Option B, Supabase CLI:** `npx supabase login`, `npx supabase link --project-ref YOUR_REF`, `npx supabase db push`.
@@ -38,7 +38,7 @@ After that, admins grant/revoke roles with `select public.admin_set_role('<user 
 | Anti-spam | Per-user hourly/daily insert limits on posts, comments, listings, opportunities, events, projects, ads and reports (moderators exempt). |
 | Storage | 5 public-read buckets, JPEG/PNG/WebP only (no SVG), 2-5 MB limits. Uploads only into your own folder `<user id>/...`; `business-images` only into `<business id>/...` for business members. |
 
-Tables (22, the last added by migration 0009): profiles, user_roles, account_restrictions, moderation_actions, user_blocks, posts, comments, reactions, follows, saved_items, businesses, business_members, marketplace_listings, opportunities, events, projects, advertisements, ad_events, notifications, notification_preferences, reports, category_settings.
+Tables (22; `category_settings` was added by migration 0009): profiles, user_roles, account_restrictions, moderation_actions, user_blocks, posts, comments, reactions, follows, saved_items, businesses, business_members, marketplace_listings, opportunities, events, projects, advertisements, ad_events, notifications, notification_preferences, reports, category_settings.
 
 **Deferred on purpose** (added with the feature that needs them): `device_subscriptions` (only if browser push is built, Milestone 10), `project_enquiries` and private project documents (Milestone 9, must be private), advertisement budget/pricing (no commercial workflow exists yet).
 
@@ -74,3 +74,9 @@ What they do **not** prove: behaviour of the real Supabase Auth, the real Storag
 - Reports accept two more reasons: `misinformation` and `hate_or_violence`.
 - Advertisements cannot be targeted at `politics` (constraint `ads_no_political_targeting`) until a political advertising policy exists.
 - 9 new database tests cover all of this, and 5 deliberate breaks of these rules were each caught. The policy itself is in `docs/POLITICS_POLICY.md` (draft).
+
+## 8. Creator follows and feed ranking (migration 0011)
+- Profiles display follower/following totals and let signed-in users follow or unfollow creators. The existing `follows` table and its row policies remain the source of truth.
+- The community feed ranks visible posts using recent reactions, comments (weighted twice), and a boost for creators the viewer follows. The score decays with age over a 72-hour time constant, and ties use publish time. Ranking is performed by `community_feed_page` under caller RLS; it does not expose hidden posts or private data.
+- Post categories are assigned automatically from text cues when posts are created or edited. Ambiguous text falls back to General discussion. Images and videos are not semantically analyzed; actual media recognition would require a separate vision/AI service.
+- Video players hide the native download control where supported. This is a playback UI setting, not DRM; viewers can still access media through browser tools.

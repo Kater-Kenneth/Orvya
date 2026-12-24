@@ -7,7 +7,7 @@ import {
   extensionFor, validateMediaSelection, formatDuration, postCanEdit, countReactionRows,
   reportReasonLabel, friendlyCommunityError, MAX_IMAGES, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES,
 } from '../js/community-utils.js';
-import { CATEGORIES } from '../js/taxonomy.js';
+import { CATEGORIES, classifyPostCategory } from '../js/taxonomy.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -31,6 +31,13 @@ test('validateMediaSelection allows images or one video, rejects mixing and over
   assert.equal(validateMediaSelection({ video: { ...video, size: MAX_VIDEO_BYTES + 1 } }).ok, false);
   assert.equal(validateMediaSelection({ images: [{ ...image, size: MAX_IMAGE_BYTES + 1 }] }).ok, false);
   assert.equal(validateMediaSelection({ video: { ...video, type: 'video/x-msvideo' } }).ok, false);
+});
+
+test('post topics are assigned from text with a general fallback', () => {
+  assert.equal(classifyPostCategory('Makurdi politics: a government policy update'), 'politics');
+  assert.equal(classifyPostCategory('Football match and tournament this weekend'), 'sports');
+  assert.equal(classifyPostCategory('New internship and job vacancy'), 'opportunities');
+  assert.equal(classifyPostCategory('A little update from me'), 'general');
 });
 
 test('formatDuration, ownership, reaction counts and labels are correct', () => {
@@ -62,6 +69,10 @@ test('community page and data layer do not assign innerHTML, and video UI uses r
   assert.match(data, /post-videos/);
   assert.match(data, /fetchPostsPage/);
   assert.match(home, /post-videos/);
+  assert.match(page, /controlsList: 'nodownload'/);
+  assert.match(home, /controlsList: 'nodownload'/);
+  assert.match(page, /classifyPostCategory/);
+  assert.match(data, /classifyPostCategory/);
 });
 
 test('community.html is wired for real community data and video composer', () => {
@@ -72,6 +83,8 @@ test('community.html is wired for real community data and video composer', () =>
   assert.match(html, /id="community-app"/);
   assert.match(html, /id="community-gate"/);
   assert.match(html, /id="composer-video"/);
+  assert.doesNotMatch(html, /id="composer-category"/);
+  assert.match(html, /id="composer-category-display"/);
   assert.match(html, /accept="video\/mp4,video\/webm,video\/quicktime,video\/x-m4v"/);
   assert.match(html, /id="community-search"/);
   assert.match(html, /js\/community-page\.js/);

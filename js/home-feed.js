@@ -9,16 +9,19 @@ const postUrl = (post) => `community.html#post-${post.id}`;
 
 function card(post) {
   const author = post.author?.display_name || 'Member';
+  const authorHref = post.author?.username
+    ? `profile.html?u=${encodeURIComponent(post.author.username)}`
+    : post.author?.id ? `profile.html?id=${encodeURIComponent(post.author.id)}` : 'profile.html';
   const images = (post.media_paths || []).map((path) => mediaUrl('post-images', path)).filter(Boolean);
   const totalReactions = Object.values(post.reactions || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
   return el('article', { class: 'post glass', id: `home-post-${post.id}`, 'aria-label': `Post by ${author}` },
     el('header', { class: 'post__head' },
       el('div', { class: 'post__who' },
-        el('strong', {}, author),
+        el('a', { class: 'post__author', href: authorHref }, author),
         el('span', { class: 't-meta' }, el('time', { datetime: post.published_at || post.created_at }, timeAgo(post.published_at || post.created_at)), post.location ? ` · ${post.location}` : '')),
       avatar({ name: author, src: post.author?.avatar_url || '', size: '2.5rem' })),
     post.video_path && el('div', { class: 'post__video-wrap' },
-      el('video', { class: 'post__video', controls: true, preload: 'metadata', playsinline: true, src: mediaUrl('post-videos', post.video_path), 'aria-label': `Video attached to post by ${author}` }),
+      el('video', { class: 'post__video', controls: true, controlsList: 'nodownload', disablePictureInPicture: true, preload: 'metadata', playsinline: true, src: mediaUrl('post-videos', post.video_path), 'aria-label': `Video attached to post by ${author}`, onContextMenu: (event) => event.preventDefault() }),
       el('span', { class: 'video-badge' }, 'Video')),
     images.length ? el('div', { class: `post__images post__images--${Math.min(images.length, 4)}` },
       images.map((src, index) => el('img', { src, alt: `Image ${index + 1} attached to post by ${author}`, loading: 'lazy', decoding: 'async' }))) : null,
