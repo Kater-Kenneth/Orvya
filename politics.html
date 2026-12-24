@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Politics · Orvya</title>
+  <meta name="description" content="Politics on Orvya: public issues, policies, elections and civic questions discussed with care. Reviewed for behaviour, never viewpoint.">
+  <meta name="theme-color" content="#09090c">
+  <meta property="og:title" content="Politics · Orvya">
+  <meta property="og:description" content="Public issues, policies, elections and civic questions discussed with care.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Orvya">
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <script src="js/theme-init.js"></script>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/politics.js"></script>
+</head>
+<body>
+<main id="main" class="container section stack-lg">
+  <p class="sample-banner" role="note">Preview build: every post on this page is <strong>sample content</strong> for testing the Politics section. Nothing here is a live post, a real candidate or verified information.</p>
+
+  <section class="hero glass politics-hero" aria-labelledby="politics-title">
+    <div class="hero__content stack">
+      <p class="t-caption"><span class="tag tone-sky">Public life</span> Powered by Tidef iTech</p>
+      <h1 class="t-display" id="politics-title">Politics, <span class="text-gradient">with care.</span></h1>
+      <p class="lead">Discuss public issues, policies and civic questions without harassment or misinformation. We review behaviour — respect, accuracy and safety — never which side you take.</p>
+      <div class="cluster">
+        <button class="btn" id="politics-composer" type="button" aria-haspopup="dialog">Share a Politics post</button>
+        <a class="btn btn--glass" href="guidelines.html">Read the guidelines</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="alert alert--info politics-notice" aria-labelledby="politics-review-title">
+    <span><strong id="politics-review-title">Reviewed before it appears.</strong> Politics posts are held for moderator review by default. Admins can switch review on or off per category with a written reason. This preview uses sample posts only; no moderation decisions are being made here. <a href="community.html">Back to the community feed</a>.</span>
+  </section>
+
+  <section class="layout" aria-labelledby="politics-feed-title">
+    <div class="stack">
+      <div class="cluster cluster--between">
+        <h2 class="t-h2" id="politics-feed-title">Politics feed</h2>
+        <span class="badge badge--info">Sample preview</span>
+      </div>
+      <form class="search-field" role="search" aria-label="Search Politics posts">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3"/></svg>
+        <label class="sr-only" for="politics-search">Search Politics posts</label>
+        <input class="control" id="politics-search" type="search" placeholder="Search Politics posts…" autocomplete="off" maxlength="100">
+      </form>
+      <div class="chips" id="politics-chips" role="group" aria-label="Filter Politics posts by topic"></div>
+      <p class="t-caption" id="politics-status" role="status" aria-live="polite"></p>
+      <div id="politics-list" class="politics-feed"></div>
+      <div class="cluster center"><button class="btn btn--glass" id="politics-more" type="button" hidden>Load more posts</button></div>
+    </div>
+
+    <aside class="layout__sidebar stack" aria-label="Politics guidance">
+      <section class="widget glass stack" aria-labelledby="politics-how-title">
+        <h2 class="t-h3" id="politics-how-title">How Politics works</h2>
+        <p class="t-small t-muted">Politics is a named category so people can find it, avoid it, and moderators can give it extra care.</p>
+        <ul class="politics-rules">
+          <li>Posts are checked before they appear while review is on.</li>
+          <li>Editing an approved post, or moving a post into Politics, sends it back to review.</li>
+          <li>Reports can be filed as misinformation or hate or violence.</li>
+          <li>No political advertising at launch.</li>
+        </ul>
+      </section>
+
+      <section class="widget glass stack" aria-labelledby="politics-rules-title">
+        <h2 class="t-h3" id="politics-rules-title">What we allow</h2>
+        <ul class="politics-rules">
+          <li>Discussing issues, policies and public services.</li>
+          <li>Asking questions and sharing respectful disagreement.</li>
+          <li>Sharing official public information with its source.</li>
+          <li>Announcing public meetings.</li>
+        </ul>
+        <h3 class="t-h3">What we do not allow</h3>
+        <ul class="politics-rules">
+          <li>Threats, incitement to violence or calls to harm.</li>
+          <li>Hate speech or attacks based on ethnicity, religion, gender or origin.</li>
+          <li>Deliberately false claims about voting or results.</li>
+          <li>Impersonating a candidate, official, party, electoral body or news outlet.</li>
+          <li>Publishing private information about a person.</li>
+          <li>Paid or coordinated promotion disguised as ordinary posts.</li>
+          <li>Spam, fake accounts or coordinated pile-ons.</li>
+        </ul>
+      </section>
+
+      <aside class="widget glass stack politics-ads" aria-label="Political advertising">
+        <span class="badge badge--warning">No political ads</span>
+        <p class="t-small t-muted">Orvya does not accept political advertising at launch. The database rejects ads targeted at Politics until a written advertising policy is approved.</p>
+        <a class="btn btn--ghost btn--sm" href="report.html">Report abuse</a>
+      </aside>
+    </aside>
+  </section>
+</main>
+</body>
+</html>

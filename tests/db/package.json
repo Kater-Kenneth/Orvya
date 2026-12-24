@@ -1,0 +1,8 @@
+{
+  "name": "orvya-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only database tests. Uses PGlite (PostgreSQL compiled to WebAssembly). Never shipped to the browser.",
+  "scripts": { "test": "node --test --test-concurrency=1 *.test.mjs" },
+  "devDependencies": { "@electric-sql/pglite": "^0.3.0" }
+}

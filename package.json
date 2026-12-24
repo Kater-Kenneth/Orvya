@@ -1,0 +1,13 @@
+{
+  "name": "orvya",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orvya, powered by Tidef iTech. No dependencies; scripts only run a local server and tests.",
+  "scripts": {
+    "start": "npx --yes serve . -l 3000",
+    "test": "node --test tests/*.test.mjs",
+    "test:db": "cd tests/db && npm install --no-audit --no-fund && npm test",
+    "test:browser": "cd tests/browser && npm install --no-audit --no-fund && npm test"
+  }
+}

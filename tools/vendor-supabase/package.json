@@ -1,0 +1,9 @@
+{
+  "name": "orvya-vendor-supabase",
+  "private": true,
+  "type": "module",
+  "description": "One-time tool: bundles the official Supabase client into js/vendor/supabase.js. Not part of the running site.",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@supabase/supabase-js": "2.118.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

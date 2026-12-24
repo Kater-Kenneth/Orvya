@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Community · Orvya</title>
+  <meta name="description" content="Discover posts, videos, questions and conversations on Orvya.">
+  <meta name="theme-color" content="#09090c">
+  <meta property="og:title" content="Community · Orvya">
+  <meta property="og:description" content="Discover posts, videos, questions and conversations on Orvya.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Orvya">
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <script src="js/theme-init.js"></script>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/community-page.js"></script>
+</head>
+<body>
+<main id="main" class="container section stack-lg">
+  <section class="hero glass community-hero" aria-labelledby="community-title">
+    <div class="hero__content stack">
+      <p class="t-caption"><span class="tag tone-lime">Community</span> Powered by Tidef iTech</p>
+      <h1 class="t-display" id="community-title">Discover what's <span class="text-gradient">happening.</span></h1>
+      <p class="lead">Share updates, photos and videos. Ask questions, join the conversation, and follow the people and topics you care about.</p>
+    </div>
+  </section>
+
+  <div id="community-gate" hidden></div>
+
+  <div id="community-app" hidden class="stack-lg">
+    <section class="layout" aria-labelledby="community-feed-title">
+      <div class="stack">
+        <section class="panel glass stack" id="composer" aria-labelledby="composer-title">
+          <div class="cluster cluster--between">
+            <h2 class="t-h3" id="composer-title">Share something</h2>
+            <span class="t-caption" id="composer-count">0 / 5000</span>
+          </div>
+          <form id="composer-form" class="stack" novalidate>
+            <div class="field">
+              <label class="sr-only" for="composer-text">Post text</label>
+              <textarea class="control" id="composer-text" rows="4" maxlength="5000" placeholder="Share an update, ask a question, or post a video…"></textarea>
+            </div>
+            <div class="composer-row">
+              <div class="field">
+                <label class="field__label" for="composer-category">Category</label>
+                <select class="control" id="composer-category"></select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="composer-location">Location <span class="t-caption">(optional)</span></label>
+                <input class="control" id="composer-location" type="text" maxlength="100" placeholder="e.g. Makurdi">
+              </div>
+            </div>
+            <p class="alert alert--info t-small" id="composer-review" hidden></p>
+            <div class="composer-row">
+              <div class="field">
+                <label class="field__label" for="composer-images">Photos <span class="t-caption">(up to 4)</span></label>
+                <input class="control" id="composer-images" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+              </div>
+              <div class="field">
+                <label class="field__label" for="composer-video">Video <span class="t-caption">(one, up to 50 MB)</span></label>
+                <input class="control" id="composer-video" type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v">
+              </div>
+            </div>
+            <div class="composer-previews" id="composer-image-previews"></div>
+            <div class="composer-video-preview" id="composer-video-preview" hidden></div>
+            <div class="cluster">
+              <button class="btn" id="composer-submit" type="submit">Post</button>
+              <button class="btn btn--ghost" id="composer-cancel" type="button" hidden>Cancel edit</button>
+              <span class="t-caption">By posting you agree to the community guidelines.</span>
+            </div>
+          </form>
+        </section>
+
+        <div class="cluster cluster--between">
+          <h2 class="t-h2" id="community-feed-title">Community feed</h2>
+        </div>
+        <form class="search-field" role="search" aria-label="Search posts">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3"/></svg>
+          <label class="sr-only" for="community-search">Search posts</label>
+          <input class="control" id="community-search" type="search" placeholder="Search posts…" autocomplete="off" maxlength="100">
+        </form>
+        <div class="chips" id="community-chips" role="group" aria-label="Filter by category"></div>
+        <p class="t-caption" id="community-status" role="status" aria-live="polite"></p>
+        <div id="community-list" class="community-feed"></div>
+        <div class="cluster center"><button class="btn btn--glass" id="community-more" type="button" hidden>Load more posts</button></div>
+      </div>
+
+      <aside class="layout__sidebar stack" aria-label="Community information">
+        <section class="widget glass stack">
+          <h2 class="t-h3">Videos welcome</h2>
+          <p class="t-small t-muted">Creators can attach one short video or up to four photos to a post. Videos play right in the feed. Files are limited to MP4, WebM or MOV, up to 50 MB.</p>
+        </section>
+        <section class="widget glass stack">
+          <h2 class="t-h3">Kind, accurate, safe</h2>
+          <p class="t-small t-muted">No threats, harassment, hate or deliberate misinformation. Politics posts are reviewed before they appear. Report anything that breaks the rules.</p>
+          <a class="btn btn--ghost btn--sm" href="guidelines.html">Read the guidelines</a>
+        </section>
+        <section class="widget glass stack">
+          <h2 class="t-h3">Your content</h2>
+          <p class="t-small t-muted">You can edit or delete your own posts. Use Report for anything that breaks the rules, or Block to stop seeing someone's posts.</p>
+        </section>
+      </aside>
+    </section>
+  </div>
+</main>
+</body>
+</html>

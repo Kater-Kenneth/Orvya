@@ -1,0 +1,3 @@
+@supabase/supabase-js 2.118.0
+license: MIT
+built by tools/vendor-supabase

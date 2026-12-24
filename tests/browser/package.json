@@ -1,0 +1,8 @@
+{
+  "name": "orvya-browser-tests",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only real-browser tests (headless Chromium via puppeteer-core). Never shipped to the browser.",
+  "scripts": { "test": "node --test --test-concurrency=1 browser.test.mjs auth.test.mjs" },
+  "devDependencies": { "@sparticuz/chromium": "^153.0.0", "puppeteer-core": "^25.0.0" }
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Create your account · Orvya</title>
+  <meta name="description" content="Join Orvya to share, discover and grow in Makurdi and Benue State.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#09090c">
+  <meta property="og:title" content="Create your account · Orvya">
+  <meta property="og:description" content="Join Orvya to share, discover and grow in Makurdi and Benue State.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Orvya">
+  <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
+  <script src="js/theme-init.js"></script>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/auth-pages.js"></script>
+</head>
+<body data-page="register">
+<main id="main" class="container auth-wrap">
+  <section class="auth-card glass stack" aria-labelledby="page-title">
+    <div class="stack"><h1 class="t-h1" id="page-title">Create your account</h1><p class="t-muted">Join Orvya to share, discover and grow in Makurdi and Benue State.</p></div>
+    <div id="alert" class="alert" hidden></div>
+    <form id="register-form" class="stack" novalidate>
+      <div class="field"><label class="field__label" for="display_name">Display name</label><input class="control" id="display_name" name="display_name" type="text" autocomplete="name" maxlength="60"><span class="field__hint" id="display_name-hint">This is shown publicly. You can change it later.</span></div>
+      <div class="field"><label class="field__label" for="email">Email</label><input class="control" id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"><span class="field__hint" id="email-hint">We never show your email publicly.</span></div>
+      <div class="field"><label class="field__label" for="password">Password</label><div class="password-field"><input class="control" id="password" name="password" type="password" autocomplete="new-password"><button type="button" data-password-toggle="password" aria-pressed="false" aria-label="Show or hide password">Show</button></div></div>
+      <ul class="req-list" id="req-list" aria-label="Password requirements"></ul>
+      <div class="field"><label class="field__label" for="confirm">Confirm password</label><div class="password-field"><input class="control" id="confirm" name="confirm" type="password" autocomplete="new-password"><button type="button" data-password-toggle="confirm" aria-pressed="false" aria-label="Show or hide confirm password">Show</button></div></div>
+      <label class="check-row"><input type="checkbox" id="agree"><span>I agree to the <a href="terms.html">Terms of Use</a> and <a href="privacy.html">Privacy Policy</a>.</span></label>
+      <button class="btn" type="submit">Create account</button>
+    </form>
+    <section id="check-email" class="stack" hidden aria-live="polite">
+      <h2 class="t-h2" tabindex="-1">Check your email</h2>
+      <p>We sent a confirmation link to <strong id="sent-to"></strong>. Open it to finish creating your account. It may take a minute, and check your spam folder.</p>
+      <div id="check-alert" class="alert" hidden></div><div id="resend-slot"></div>
+      <p class="t-small t-muted">Already have an account? <a href="login.html">Log in</a> or <a href="forgot-password.html">reset your password</a>.</p>
+    </section>
+    <hr>
+    <p class="t-small t-muted">Already a member? <a href="login.html">Log in</a></p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+@media (max-width: 1023px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout__sidebar { position: static; }
+  .grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .container { padding-inline: var(--space-3); }
+  .grid--2, .grid--3 { grid-template-columns: minmax(0, 1fr); }
+  .section { padding-block: var(--space-5); }
+  .modal { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .toast-region { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); }
+  .btn--block-mobile { width: 100%; }
+}
