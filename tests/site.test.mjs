@@ -134,6 +134,30 @@ test('cached follows, post-header toggles, cursor tabs and request-only chats ar
   assert.match(messaging, /subscribeToConversation/);
   assert.match(messaging, /conversation_id=eq\.\$\{conversationId\}/);
 });
+test('opportunities directory wires automatic screening, consent, appeals and existing listing flows', () => {
+  const html = readFileSync(join(root, 'opportunities.html'), 'utf8');
+  const page = readFileSync(join(root, 'js/opportunities-page.js'), 'utf8');
+  const data = readFileSync(join(root, 'js/data-access/opportunities.js'), 'utf8');
+  const utils = readFileSync(join(root, 'js/opportunities-utils.js'), 'utf8');
+  const migration = readFileSync(join(root, 'supabase/migrations/20261225000014_opportunities_talent.sql'), 'utf8');
+  const aiMigration = readFileSync(join(root, 'supabase/migrations/20261225000015_ai_opportunity_review.sql'), 'utf8');
+  assert.match(html, /opportunities-page\.js/);
+  assert.match(html, /Browse opportunities/);
+  assert.match(html, /opportunity-filters/);
+  assert.match(page, /Submit for review/);
+  assert.match(page, /toggleOpportunitySave/);
+  assert.match(page, /Awaiting review/);
+  assert.match(page, /sent to OpenAI for automated screening/);
+  assert.match(page, /requestHumanOpportunityReview/);
+  assert.match(data, /opportunity_feed_page/);
+  assert.match(data, /functions\.invoke\('review-opportunity'/);
+  assert.match(data, /item_type', 'opportunity'/);
+  assert.match(utils, /validateOpportunity/);
+  assert.match(migration, /deadline > now\(\)/);
+  assert.match(migration, /security invoker/i);
+  assert.match(aiMigration, /request_human_opportunity_review/);
+  assert.match(aiMigration, /service_role/);
+});
 test('utility navigation includes chats, follower lists and a central post action', () => {
   const nav = readFileSync(join(root, 'js/navigation.js'), 'utf8');
   const chats = readFileSync(join(root, 'chats.html'), 'utf8');

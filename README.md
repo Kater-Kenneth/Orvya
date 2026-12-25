@@ -7,7 +7,7 @@ A social discovery, local business, opportunities, campus and innovation platfor
 Proposed production URL: https://connect.tidefitech.com (provisional until availability and DNS are confirmed).
 
 ## Status
-Milestone 5 (community and discovery, including creator video posts) is built and tested locally. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the current milestone, test results and manual Supabase steps.
+Milestone 6 (opportunities and talent) is built and tested locally. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the current milestone, test results and manual Supabase steps.
 
 ## Technology
 - HTML5, CSS3, vanilla JavaScript (ES modules). No frontend frameworks, no TypeScript.
@@ -39,7 +39,10 @@ npm run test:browser  # real-browser tests (pages, behaviour, authentication) in
 ## Community and videos
 `community.html` is the live community feed once Supabase is configured in `js/config.js`. Creators can post text, up to four images, or one video (MP4/WebM/MOV, up to 50 MB). Comments, reactions, saves, reports, edit/delete and blocking are wired to Supabase. When Supabase is not configured, the page shows a clear "not connected" state and the homepage keeps its marked sample preview.
 
-Videos use the public `post-videos` storage bucket. Uploads are restricted to the signed-in creator’s own folder by Row Level Security. Apply migration `20261029000010_community_video_posts.sql` before testing video posts.
+Videos use the public `post-videos` storage bucket. Uploads are restricted to the signed-in creator’s own folder by Row Level Security. Apply migrations through `20261225000015_ai_opportunity_review.sql` before testing live features.
+
+## Opportunities and talent
+`opportunities.html` provides searchable, filterable job, internship, scholarship, grant, training and freelance listings. Signed-in users can submit and manage listings; after required disclosure and consent, an OpenAI-backed Edge Function screens each listing and publishes unless it finds a clear, high-confidence violation. Failed reviews remain pending for retry/moderation. AI-rejected listings can be appealed to a human moderator. Screening does not verify providers. Applicants follow the provider's external link or instructions; Orvya does not collect CVs or application data. See [docs/DATABASE.md](docs/DATABASE.md#11-automated-opportunity-screening-migration-0015) for deployment and secret setup.
 
 ## Accounts
 See [docs/AUTH.md](docs/AUTH.md): fill in `js/config.js`, set the Supabase dashboard options, and follow the manual test.
@@ -63,13 +66,13 @@ See [docs/DATABASE.md](docs/DATABASE.md) for applying the Supabase migrations, c
 - `style-preview.html` every component in one page (not a public page)
 - `js/brand.js` brand constants and the logo mark; `js/taxonomy.js` post categories (match the database)
 - `tests/browser/` real-browser tests (page matrix, dialogs, keyboard, themes, mobile)
-- `index.html` homepage (live community feed when Supabase is configured; sample preview otherwise); `community.html` live community feed and video composer; `politics.html` dedicated topic section (sample-only); `preview-politics.html` standalone preview; other `*.html` pages are "Coming soon" stubs until their milestone
+- `index.html` homepage (live community feed when Supabase is configured; sample preview otherwise); `community.html` live community feed and video composer; `opportunities.html` live opportunity directory and submission/review flow; `politics.html` dedicated topic section (sample-only); `preview-politics.html` standalone preview; other `*.html` pages are "Coming soon" stubs until their milestone
 - `js/community-page.js`, `js/community-utils.js`, `js/home-feed.js`, `js/data-access/community.js` community feed, video upload, comments, reactions, saves, reports
 - `js/politics.js`, `js/sample/politics-data.js` Politics section rendering, topic filters, search and sample data
 - `js/navigation.js` + `nav-config.js` shared header, drawer, bottom nav, footer (mounted by `app.js`)
 - `js/feed.js`, `js/widgets.js`, `js/home.js` homepage behaviour
 - `js/sample/` **sample data only**, to be removed when Supabase is connected
-- `supabase/migrations/` ordered SQL migrations 0001-0010 (schema, RLS, functions, storage, Politics, community videos)
+- `supabase/migrations/` ordered SQL migrations 0001-0015 (schema, RLS, functions, storage, Politics, community, chats, opportunities and AI screening)
 - `js/auth*.js`, `js/data-access/`, `js/vendor/` accounts; the Supabase client is vendored (`tools/vendor-supabase` rebuilds it)
 - `tests/db/` database security tests (PGlite)
 - `docs/DATABASE.md` database setup, security model, verification

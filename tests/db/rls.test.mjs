@@ -29,7 +29,7 @@ describe('structure and exposure', () => {
   });
   it('anon can execute only the intended functions', async () => {
     const r = await su("select n.nspname||'.'||p.proname as f from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and has_function_privilege('anon', p.oid, 'execute') order by 1");
-    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.community_feed_cursor_page', 'public.community_feed_page', 'public.record_ad_event']);
+    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.community_feed_cursor_page', 'public.community_feed_page', 'public.opportunity_feed_page', 'public.record_ad_event']);
   });
   it('anon has no table privileges on private/sensitive tables', async () => {
     for (const t of ['user_roles', 'account_restrictions', 'moderation_actions', 'user_blocks', 'saved_items', 'notifications', 'notification_preferences', 'reports', 'ad_events', 'business_members', 'conversations', 'messages'])
@@ -282,6 +282,78 @@ describe('opportunities, events, projects', () => {
     await fails(U.alice, "insert into public.opportunities (provider, title, description, category, application_url) values ('P','Title','A long enough description','job','javascript:alert(1)')");
     await fails(U.alice, "insert into public.opportunities (provider, title, description, category, application_instructions, deadline, expires_at) values ('P','Title','A long enough description','job','Email us', now() + interval '10 days', now() + interval '5 days')");
   });
+  it('AI review claims and completion are service-only, idempotent and do not imply verification', async () => {
+    const listing = (await rows(U.alice, `insert into public.opportunities
+      (provider, title, description, category, application_instructions)
+      values ('Review Org', 'Review role', 'A sufficiently detailed listing description', 'job', 'Apply by email')
+      returning id, updated_at`))[0];
+    const hash = 'a'.repeat(64);
+    const args = [listing.id, U.alice, hash, listing.updated_at, 'test-model', 'test-policy'];
+    await denied(U.alice, 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)', args);
+    const claim = (await rows('service', 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)', args))[0];
+    assert.equal(claim.claimed, true);
+    const duplicate = (await rows('service', 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)', args))[0];
+    assert.equal(duplicate.claimed, false);
+    assert.equal(duplicate.review_state, 'processing');
+    await denied(U.alice,
+      'select public.complete_ai_opportunity_review($1,$2,$3,$4,$5,$6,$7,$8)',
+      [listing.id, U.alice, hash, listing.updated_at, 'published', 0.2, [], '']);
+    const result = await rows('service',
+      'select public.complete_ai_opportunity_review($1,$2,$3,$4,$5,$6,$7,$8) as status',
+      [listing.id, U.alice, hash, listing.updated_at, 'published', 0.2, [], 'Screened']);
+    assert.equal(result[0].status, 'published');
+    const visible = (await rows(null, 'select publication_status, verification_status, ai_reviewed_at from public.opportunities where id=$1', [listing.id]))[0];
+    assert.equal(visible.publication_status, 'published');
+    assert.equal(visible.verification_status, 'unverified');
+    assert.ok(visible.ai_reviewed_at);
+    await denied(null, 'select * from public.opportunity_ai_reviews');
+  });
+  it('AI rejections require high confidence and a reason; creators can request audited human review', async () => {
+    const listing = (await rows(U.alice, `insert into public.opportunities
+      (provider, title, description, category, application_instructions)
+      values ('Review Org', 'Another role', 'A sufficiently detailed listing description', 'job', 'Apply by email')
+      returning id, updated_at`))[0];
+    const hash = 'b'.repeat(64);
+    const args = [listing.id, U.alice, hash, listing.updated_at, 'test-model', 'test-policy'];
+    await rows('service', 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)', args);
+    await fails('service',
+      'select public.complete_ai_opportunity_review($1,$2,$3,$4,$5,$6,$7,$8)',
+      [listing.id, U.alice, hash, listing.updated_at, 'rejected', 0.94, ['applicant_fee'], '']);
+    await rows('service',
+      'select public.complete_ai_opportunity_review($1,$2,$3,$4,$5,$6,$7,$8)',
+      [listing.id, U.alice, hash, listing.updated_at, 'rejected', 0.99, ['applicant_fee'], 'Clear fee demand']);
+    await denied(U.bob, 'select public.request_human_opportunity_review($1)', [listing.id], 'P0002');
+    await rows(U.alice, 'select public.request_human_opportunity_review($1)', [listing.id]);
+    const appealed = (await rows(U.alice,
+      'select publication_status, human_review_requested_at from public.opportunities where id=$1',
+      [listing.id]))[0];
+    assert.equal(appealed.publication_status, 'pending');
+    assert.ok(appealed.human_review_requested_at);
+    assert.equal((await rows(U.alice, 'select decision from public.opportunity_ai_reviews where opportunity_id=$1', [listing.id]))[0].decision, 'rejected');
+    await denied(U.alice, 'select public.request_human_opportunity_review($1)', [listing.id], 'P0002');
+    await rows(U.mod, "select public.moderate_set_status('opportunities', $1, 'published', 'Appeal reviewed')", [listing.id]);
+    assert.ok((await su('select human_review_requested_at from public.opportunities where id=$1', [listing.id]))[0].human_review_requested_at);
+    await rows(U.alice, "update public.opportunities set title='Updated role' where id=$1", [listing.id]);
+    const edited = (await su('select publication_status, human_review_requested_at from public.opportunities where id=$1', [listing.id]))[0];
+    assert.equal(edited.publication_status, 'pending');
+    assert.equal(edited.human_review_requested_at, null);
+  });
+  it('AI screening claims enforce the daily creator attempt limit', async () => {
+    const listing = (await rows(U.carol, `insert into public.opportunities
+      (provider, title, description, category, application_instructions)
+      values ('Review Org', 'Rate limit role', 'A sufficiently detailed listing description', 'job', 'Apply by email')
+      returning id, updated_at`))[0];
+    for (let index = 0; index < 20; index += 1) {
+      const hash = index.toString(16).padStart(64, '0');
+      const claim = (await rows('service', 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)',
+        [listing.id, U.carol, hash, listing.updated_at, 'test-model', 'test-policy']))[0];
+      assert.equal(claim.claimed, true);
+    }
+    const limited = (await rows('service', 'select * from public.claim_ai_opportunity_review($1,$2,$3,$4,$5,$6)',
+      [listing.id, U.carol, 'f'.repeat(64), listing.updated_at, 'test-model', 'test-policy']))[0];
+    assert.equal(limited.claimed, false);
+    assert.equal(limited.review_state, 'rate_limited');
+  });
   it('moderator publishes; it appears publicly with published_at stamped; expired ones vanish for the public', async () => {
     await rows(U.mod, "select public.moderate_set_status('opportunities', $1, 'published')", [opp.id]);
     const r = (await rows(null, 'select published_at, verification_status from public.opportunities where id=$1', [opp.id]))[0];
@@ -290,6 +362,30 @@ describe('opportunities, events, projects', () => {
     assert.equal((await rows(null, 'select 1 from public.opportunities where id=$1', [opp.id])).length, 0);
     assert.equal((await rows(U.alice, 'select 1 from public.opportunities where id=$1', [opp.id])).length, 1);
     await su('update public.opportunities set expires_at = null where id=$1', [opp.id]);
+  });
+  it('search, category, location and arrangement filters use visible listings; deadlines also expire listings', async () => {
+    const listing = (await rows(U.bob, `insert into public.opportunities
+      (provider, title, description, category, location, work_arrangement, application_instructions, deadline, expires_at)
+      values ('Learning Fund', 'Women in Tech Scholarship', 'Funding for students pursuing a technology degree', 'scholarship', 'Makurdi', 'remote', 'Send the application by email', now() + interval '30 days', now() + interval '45 days')
+      returning id`))[0];
+    await rows(U.mod, "select public.moderate_set_status('opportunities', $1, 'published')", [listing.id]);
+    const matches = await rows(null, `select id from public.opportunity_feed_page($1, $2, $3, $4, 'recent', 1, 12)`,
+      ['technology scholarship', 'scholarship', 'Makurdi', 'remote']);
+    assert.deepEqual(matches.map((row) => row.id), [listing.id]);
+    assert.deepEqual(await rows(null, `select id from public.opportunity_feed_page($1, $2, null, null, 'recent', 1, 12)`,
+      ['technology scholarship', 'job']), []);
+    await rows(U.alice, "insert into public.saved_items (item_type, item_id) values ('opportunity', $1)", [listing.id]);
+    assert.equal((await rows(U.alice, "select item_id from public.saved_items where item_type='opportunity'")).length, 1);
+    assert.equal((await rows(U.mod, "select item_id from public.saved_items where item_type='opportunity'")).length, 0);
+    await su("update public.opportunities set deadline = now() - interval '1 day' where id=$1", [listing.id]);
+    assert.equal((await rows(null, 'select id from public.opportunities where id=$1', [listing.id])).length, 0);
+    assert.equal((await rows(null, `select id from public.opportunity_feed_page(null, null, null, null, 'recent', 1, 12) where id=$1`, [listing.id])).length, 0);
+    assert.equal((await rows(U.bob, 'select id from public.opportunities where id=$1', [listing.id])).length, 1);
+  });
+  it('only moderators are shown the review capability', async () => {
+    assert.equal((await rows(U.alice, 'select public.current_user_can_review_opportunities() as can_review'))[0].can_review, false);
+    assert.equal((await rows(U.mod, 'select public.current_user_can_review_opportunities() as can_review'))[0].can_review, true);
+    await denied(null, 'select public.current_user_can_review_opportunities()');
   });
   it('editing a verified+published opportunity sends it back to review and clears verification (no publish-then-swap)', async () => {
     await rows(U.admin, "select public.admin_set_verification('opportunities', $1, 'verified', 'Employer confirmed by phone')", [opp.id]);

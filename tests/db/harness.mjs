@@ -16,6 +16,7 @@ export async function createDb() {
 /** Run SQL as a Supabase-style role: who = null (anon), a user uuid (authenticated), or 'service' (service_role). */
 export async function run(db, who, sql, params = []) {
   await db.exec('reset role');
+  await db.query("select set_config('request.jwt.claim.role', $1, false)", [who === 'service' ? 'service_role' : who ? 'authenticated' : 'anon']);
   if (who === 'service') await db.exec('set role service_role');
   else {
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [who || '']);

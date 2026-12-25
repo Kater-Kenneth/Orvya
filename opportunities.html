@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Opportunities · Orvya</title>
-  <meta name="description" content="Jobs, internships, scholarships, grants and training in Benue State.">
+  <meta name="description" content="Find jobs, internships, scholarships, grants, training and freelance opportunities in Benue State.">
   <meta name="theme-color" content="#09090c">
   <meta property="og:title" content="Opportunities · Orvya">
-  <meta property="og:description" content="Jobs, internships, scholarships, grants and training in Benue State.">
+  <meta property="og:description" content="Find jobs, internships, scholarships, grants, training and freelance opportunities in Benue State.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Orvya">
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
@@ -19,11 +19,76 @@
   <link rel="stylesheet" href="css/responsive.css">
   <link rel="stylesheet" href="css/pages.css">
   <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/opportunities-page.js"></script>
 </head>
 <body>
-<main id="main" class="container section stack-lg">
-  <div class="glass hero"><div class="hero__content stack"><p class="t-caption"><span class="tag tone-amber">Coming soon</span></p><h1 class="t-h1">Opportunities</h1><p class="t-muted">Opportunity listings, search and submission are built in a later milestone. Listings will only be marked verified after a documented review.</p>
-  <p><a class="btn" href="index.html">Back to home</a></p></div></div>
+<main id="main" class="container section stack-lg opportunities-page">
+  <section class="glass hero opportunities-hero" aria-labelledby="opportunities-title">
+    <div class="hero__content stack">
+      <p class="t-caption"><span class="tag tone-opportunities">Jobs · Learning · Funding</span></p>
+      <h1 class="t-h1" id="opportunities-title">Find your next opportunity</h1>
+      <p class="lead">Discover work, study and funding opportunities. Listings are reviewed before they appear publicly; verification is shown separately and only after checks.</p>
+      <p><a class="btn" href="#submit-opportunity">Submit an opportunity</a></p>
+    </div>
+  </section>
+
+  <section class="opportunity-submit glass" id="submit-opportunity" aria-labelledby="submit-title">
+    <details id="opportunity-submission">
+      <summary class="opportunity-submit__summary">
+        <span><strong id="submit-title">Submit an opportunity</strong><span class="t-caption">Share a role, scholarship, grant, training or freelance listing.</span></span>
+        <span class="btn btn--sm">Open form</span>
+      </summary>
+      <div id="opportunity-form-host" class="opportunity-submit__body"></div>
+    </details>
+  </section>
+
+  <section class="stack-lg" aria-labelledby="browse-title">
+    <div class="section-head">
+      <div class="stack"><h2 class="t-h2" id="browse-title">Browse opportunities</h2><p class="t-muted">Search by title or provider, then narrow by type, location and work arrangement.</p></div>
+      <button class="btn btn--ghost btn--sm" type="button" id="toggle-my-opportunities" hidden>My submissions</button>
+    </div>
+
+    <form class="opportunity-filters glass" id="opportunity-filters" role="search">
+      <div class="field opportunity-filters__query">
+        <label class="field__label" for="opportunity-query">Search opportunities</label>
+        <input class="control" id="opportunity-query" name="query" type="search" maxlength="120" placeholder="Role, provider or keyword">
+      </div>
+      <div class="field">
+        <label class="field__label" for="opportunity-category">Type</label>
+        <select class="control" id="opportunity-category" name="category"><option value="">All types</option></select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="opportunity-location">Location</label>
+        <input class="control" id="opportunity-location" name="location" maxlength="100" placeholder="Any location">
+      </div>
+      <div class="field">
+        <label class="field__label" for="opportunity-arrangement">Work arrangement</label>
+        <select class="control" id="opportunity-arrangement" name="work_arrangement">
+          <option value="">Any arrangement</option><option value="onsite">On-site</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field__label" for="opportunity-sort">Sort by</label>
+        <select class="control" id="opportunity-sort" name="sort"><option value="recent">Recently published</option><option value="deadline">Closing soon</option></select>
+      </div>
+      <button class="btn" type="submit">Search</button>
+    </form>
+
+    <p class="t-caption" id="opportunity-results-status" aria-live="polite"></p>
+    <div class="opportunity-list" id="opportunity-list" aria-live="polite" aria-busy="true"></div>
+    <nav class="opportunity-pagination" id="opportunity-pagination" aria-label="Opportunity result pages"></nav>
+  </section>
+
+  <section class="stack" id="my-opportunities-section" hidden aria-labelledby="my-opportunities-title">
+    <h2 class="t-h2" id="my-opportunities-title">My submissions</h2>
+    <div class="opportunity-list" id="my-opportunities-list"></div>
+  </section>
+
+  <section class="stack" id="opportunity-review-section" hidden aria-labelledby="opportunity-review-title">
+    <h2 class="t-h2" id="opportunity-review-title">Review submissions</h2>
+    <p class="t-muted">Approve or reject pending listings. Rejections are recorded with your reason in the moderation audit log.</p>
+    <div class="opportunity-list" id="opportunity-review-list"></div>
+  </section>
 </main>
 </body>
 </html>

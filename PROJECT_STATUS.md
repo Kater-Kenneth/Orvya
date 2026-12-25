@@ -3,7 +3,7 @@
 > Source of truth for progress. If conversation context is lost, read this file, README.md and `docs/MASTER_SPEC.md` before continuing.
 
 ## Current milestone
-**Milestone 5 (community and discovery, including creator video posts) is BUILT and tested locally against PGlite and the existing auth emulator, but has NOT been run against a real Supabase project.** Migration 0010 adds video posts and the `post-videos` storage bucket. Milestone 4 auth is still emulator-tested only; migrations 0001-0010 have not been applied to a real project. Awaiting your approval and the manual steps in "Next recommended action".
+**Milestone 6 (opportunities and talent) is BUILT and tested locally against PGlite. The app and migrations have NOT been validated on a real Supabase project.** Migrations 0014-0015 add opportunity search, deadline-aware expiry and opt-in AI screening with human appeals.
 
 ## Milestone tracker
 | # | Milestone | Status |
@@ -11,10 +11,10 @@
 | 0 | Environment inspection and plan | Done |
 | 1 | Foundation and design system | Done |
 | 2 | Homepage and shared navigation (sample data) | Done (needs your visual check in a real browser) |
-| 3 | Supabase schema, grants, RLS (migrations 0001-0010 + tests) | Written + tested locally (77 tests); not yet applied to real Supabase |
+| 3 | Supabase schema, grants, RLS (migrations 0001-0015 + tests) | Written + tested locally (88 tests); not yet applied to real Supabase |
 | 4 | Authentication, sessions, profiles | Built + tested with an emulator (real client, real Chromium); needs a real Supabase project to confirm |
-| 5 | Community and discovery (posts, comments, reactions, saves, reports, video uploads) | Built + tested locally; needs a real Supabase project to confirm Storage/video playback and live data |
-| 6 | Opportunities and talent | Not started |
+| 5 | Community and discovery (posts, comments, reactions, saves, reports, video uploads, creator follows and chats) | Built + tested locally; needs a real Supabase project to confirm Storage/video playback and live data |
+| 6 | Opportunities and talent | Built + tested locally; needs real Supabase verification |
 | 7 | Marketplace and business profiles | Not started |
 | 8 | Campus and youth communities | Not started |
 | 9 | Innovation and investment showcase | Not started |
@@ -66,7 +66,7 @@ Decisions and honest limitations:
 - **Dev flag** to test states: add `?state=error`, `?state=empty` or `?state=loading` to the homepage URL.
 - **Actions without accounts:** Share works (native share or copy link). Like/Comment/Save show "Sign in to …". Report opens an explanation dialog. These become real in Milestones 4-5.
 - **Notification bell** is built but only renders for a signed-in user (`mountShell({user})`), so it is not visible yet.
-- **Stub pages** (community, opportunities, marketplace, campus, innovation, login, register, notifications, search, about, contact, guidelines, privacy, terms, report) show "Coming soon". Privacy, Terms and Guidelines are marked **DRAFT PLACEHOLDER** and contain no legal claims.
+- **Stub pages** (marketplace, campus, innovation, notifications, search, about, contact, guidelines, privacy, terms and report) show "Coming soon". Privacy, Terms and Guidelines are marked **DRAFT PLACEHOLDER** and contain no legal claims.
 - Header search submits to `search.html?q=` (works without JavaScript); that page only echoes the query as text until Milestone 13.
 - Bottom nav and drawer show below 1024px; the desktop header shows at 1024px and up.
 - No canonical URL or sitemap yet (domain provisional); planned for Milestone 15. Pages do have unique titles, descriptions and Open Graph basics.
@@ -133,18 +133,35 @@ Honest limits:
 - Everything is tested against PGlite and the existing browser emulator, not a real Supabase project. Real Storage uploads, signed/public video URLs, MIME/size enforcement and playback on devices are unverified.
 - Homepage modules other than Community remain sample highlights.
 - Video editing keeps the existing video; changing media requires deleting and reposting.
-- No notifications for comments/reactions yet (Milestone 10), no moderation UI yet (Milestone 11), no global search yet (Milestone 13).
-- The real-browser suite could not run in this ARM64 sandbox (see Tests).
+- No notifications for comments/reactions yet (Milestone 10), no full moderation dashboard yet (Milestone 11), no global search yet (Milestone 13).
+- The full moderation dashboard remains Milestone 11; opportunity review has a focused moderator queue.
+- Opportunity applications are completed with provider-supplied links/instructions. There is no CV upload or in-platform applicant-data collection.
+- The full real-browser suite was not run for Milestone 6; the opportunities page received a focused responsive smoke check.
+
+## Milestone 6 summary (opportunities and talent)
+Built:
+- `opportunities.html`: live listings for jobs, internships, scholarships, grants, training, freelance roles, apprenticeships, competitions and calls for applications.
+- Search uses the existing full-text index; filters include category, location and work arrangement. Sort by recent publication or closing deadline, with bounded database pagination.
+- Signed-in users can submit, edit, delete and save listings, and see their submission status. New submissions are private until moderator approval; changes to published listings return them to review.
+- Moderators can review pending listings in a focused queue. Approval/rejection uses the existing audited moderation function, with a required rejection reason. Verification remains a separate admin-only action.
+- Migration `20261225000014_opportunities_talent.sql` adds the RLS-aware search function, moderation-capability check, deadline-aware public visibility and an expiry index. Expired deadlines/listings no longer appear in public results.
+- Migration `20261225000015_ai_opportunity_review.sql` adds service-role-only review claims/finalization, leases, rate limits, review history and human appeals. The submitter must consent to sending listing details and the application URL to OpenAI. Clear violations are rejected only at confidence >=0.95; ambiguous results publish by policy. Failed AI calls leave listings pending.
+- `supabase/functions/review-opportunity/` implements server-side OpenAI screening; configure the key as a Supabase Edge Function secret and deploy the function before enabling this in production.
+
+Honest limits:
+- Applicants are sent to the provider's HTTP(S) link or instructions. The platform does not collect applicant data, CVs or files.
+- The full administration/moderation dashboard remains Milestone 11. Real Supabase, Edge Function and OpenAI behavior have not been validated; apply migrations through 0015 and deploy/configure the function before live testing.
 
 ## Outstanding tasks
-- You: create a Supabase project, apply migrations 0001-0010, create the first admin, fill in `js/config.js`, set the dashboard options in `docs/AUTH.md` section 2, then run the manual test in `docs/AUTH.md` section 6 and `docs/DATABASE.md` section 4. Tell me every error or surprise.
-- You: after applying migration 0010, open `community.html` signed in and test a text post, an image post, a short video post, a comment, a reaction, a save and a report. Report any Storage or playback error.
+- You: create a Supabase project, apply migrations 0001-0015, create the first admin, fill in `js/config.js`, set the dashboard options in `docs/AUTH.md` section 2, and follow `docs/DATABASE.md` to deploy/configure the screening function before testing it live.
+- You: after applying the migrations and configuring Supabase, open `community.html` and `opportunities.html` signed in; test a post/video, listing AI screening, human appeal, saves and expiry on the real project.
 - You: decide the open questions in `docs/DATABASE.md` section 6 and `docs/POLITICS_POLICY.md` (review ON for Politics? moderators? dedicated Politics section later?).
 - You: check the design and the new account pages on your own screens (`npm start`, http://localhost:3000/).
 - Before launch (planned): CAPTCHA on sign-up, custom SMTP, email-change flow, account-deletion request (Milestone 14), final Terms/Privacy/Guidelines text reviewed by a lawyer (they are DRAFT placeholders now).
 - Housekeeping: run `git init` and commit; save the master prompt as `docs/MASTER_SPEC.md`.
 
 ## Files changed
+- Milestone 6 created: `js/opportunities-page.js`, `js/opportunities-utils.js`, `js/data-access/opportunities.js`, `supabase/migrations/20261225000014_opportunities_talent.sql`, `tests/opportunities.test.mjs`. Modified: `opportunities.html`, `css/pages.css`, `tests/site.test.mjs`, `tests/db/rls.test.mjs`, `README.md`, `docs/DATABASE.md`, `PROJECT_STATUS.md`.
 - Milestone 5 created: `community.html` (replaced stub), `js/community-page.js`, `js/community-utils.js`, `js/home-feed.js`, `js/data-access/community.js`, `supabase/migrations/20261029000010_community_video_posts.sql`, `tests/community.test.mjs`. Modified: `js/home.js`, `js/ui.js` (errorState accepts a title), `css/pages.css` (video/comment/composer styles), `tests/db/rls.test.mjs` (video/RLS/storage tests), `PROJECT_STATUS.md`, `README.md`.
 - Politics section add-on created: `politics.html`, `preview-politics.html`, `js/politics.js`, `js/sample/politics-data.js`, `tests/politics.test.mjs`. Modified: `js/nav-config.js`, `js/ui.js`, `js/sample/sample-data.js`, `css/pages.css`, `index.html`, `tests/site.test.mjs`, `tests/browser/browser.test.mjs`, `README.md`, `docs/POLITICS_POLICY.md`.
 - Milestone 4 + Politics created: `js/{config,supabase,auth,auth-utils,auth-pages,settings,profile-page,guard}.js`, `js/data-access/profiles.js`, `js/vendor/{supabase.js,SUPABASE-VERSION.txt,LICENSE-supabase-js.txt}`, `tools/vendor-supabase/*`, `forgot-password.html`, `reset-password.html`, `auth-callback.html`, `settings.html`, `profile.html`, `supabase/migrations/20261027000009_politics_and_review_switch.sql`, `tests/auth-utils.test.mjs`, `tests/browser/{emulator,support,auth.test}.mjs`, `docs/AUTH.md`, `docs/POLITICS_POLICY.md`. Modified: `login.html`, `register.html`, `notifications.html` (now protected), `js/{navigation,app,feed,home,nav-config,taxonomy}.js`, `js/sample/sample-data.js`, `css/{pages,components,variables}.css`, `index.html`, `tests/site.test.mjs`, `tests/db/rls.test.mjs`, `docs/DATABASE.md`, `README.md`.
@@ -154,12 +171,13 @@ Honest limits:
 - Milestone 2 modified: `js/ui.js` (more icons; one shared dropdown outside-click listener; idempotent `initTabs`/`initDropdown`), `js/app.js` (mounts shell), `style-preview.html` (`data-shell="off"`), `README.md`, `PROJECT_STATUS.md`.
 
 ## Tests performed and results
-**Final run for this update (unit/site and database green; browser blocked by sandbox architecture):**
+**Milestone 6 validation (local app and PGlite suites green; browser smoke completed without live Supabase data):**
 | Suite | Command | Result |
 |---|---|---|
-| Site + unit (links, structure, brand, taxonomy-vs-database, tones, validation, auth helpers incl. 25 hostile redirect payloads, Politics section, community helpers, safe rendering) | `npm test` | **41/41** |
-| Database security (RLS, grants, staff functions, storage, Politics review switch, video ownership/mixed-media/upload policies) | `npm run test:db` | **77/77** |
-| Real browser: every page x phone/tablet/desktop x dark/light, behaviour, authentication lifecycle | `npm run test:browser` | **Cannot run in this sandbox:** bundled `@sparticuz/chromium` is x86_64 while the sandbox is ARM64. An ARM64 Playwright Chromium downloaded, but its required system libraries (libatk, libatspi, libXcomposite, libXdamage) are missing and package indexes are unavailable. Run `npm run test:browser` on your Windows machine. |
+| Site + unit (includes opportunity validation, links and UI wiring) | `npm test` | **49/49** |
+| Database security (includes opportunity search, deadline expiry, saved items and moderator access) | `npm --prefix tests/db test` | **85/85** |
+| Browser smoke | Local HTTP page in integrated browser | **Passed:** directory layout, filters, submission disclosure and signed-out prompt. Live results/submission require Supabase configuration and were not exercised. |
+| Full browser suite | `npm run test:browser` | **Not run** for this milestone. |
 
 Mutation checks: 14 deliberate security breaks in the database rules (9 earlier + 5 for Politics) were each caught.
 
@@ -168,7 +186,7 @@ Mutation checks: 14 deliberate security breaks in the database rules (9 earlier 
 **Not verified (needs your real project / devices):** real Supabase Auth behaviour (email delivery, PKCE verification, real rate limits), the real Storage API, PostgREST error shapes beyond those emulated, iPhone/Android devices, screen readers, and the migrations on a real project.
 
 ## Known bugs
-None known in automated tests after the final run. Not covered: real Supabase Storage uploads/playback, real device testing (iOS Safari, low-end Android), screen readers, very large text sizes, and visual review on your actual screens. The real-browser suite is blocked in this ARM64 sandbox; run it on Windows.
+None known in automated tests after the final run. Not covered: real Supabase Storage uploads/playback, live PostgREST integration, real device testing (iOS Safari, low-end Android), screen readers, very large text sizes, and visual review on your actual screens.
 
 ## Security concerns
 No new issues found by the local tests. Migration 0010 validates video ownership only when a video is attached or changed, so a moderator can publish someone else’s pending video without failing the ownership check. Videos are public-read only through the `post-videos` bucket; uploads, updates and deletes are restricted to the owner’s folder and active accounts. Unverified on real Supabase (see above). Rate limits count per user, not per IP; IP-level abuse protection (CAPTCHA, Auth rate limits) is a Milestone 14 configuration item.
@@ -176,6 +194,6 @@ No new issues found by the local tests. Migration 0010 validates video ownership
 Safeguards: all rendering via `el()`/text nodes; unsafe `href`/`src` dropped; post/comment text is never inserted as HTML; video URLs come from Supabase public URLs only; search is parameterized through the Supabase client.
 
 ## Next recommended action
-1. Do the real-project steps listed under "Outstanding tasks" and send me the results. This is the most valuable next step: it turns "tested against an emulator" into "works for real", and specifically confirms video uploads and playback.
-2. Answer the Politics and database decisions.
-3. Then approve **Milestone 6 (opportunities and talent)**: jobs, internships, scholarships, grants, training, freelance work, submissions, search/filters, saves, expiry and moderation.
+1. Apply migrations 0001-0015 and follow the real-project verification steps above; no migration has been applied to your live Supabase project.
+2. Verify the community video and opportunity submission/review flows with your own Supabase project.
+3. Milestone 7 (Marketplace and business profiles) remains next in the tracker.
