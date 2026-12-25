@@ -3,7 +3,7 @@ import { getClient } from '../supabase.js';
 import { explainAuthError, USERNAME_RULE, normaliseUsername } from '../auth-utils.js';
 import { validate, required, maxLength } from '../validation.js';
 
-const PUBLIC_COLUMNS = 'id, display_name, username, avatar_url, bio, location, headline, created_at';
+const PUBLIC_COLUMNS = 'id, display_name, username, avatar_url, bio, location, headline, created_at, followers_count, following_count, is_verified';
 const result = (error, data) => (error ? { ok: false, ...friendly(error) } : { ok: true, data });
 function friendly(error) {
   if (error.code === '23505') return { message: 'That username is already taken.', code: 'username_taken' };
@@ -23,29 +23,46 @@ export async function fetchProfile({ id, username }) {
 export async function fetchFollowStats(profileId, viewerId = null) {
   const sb = getClient();
   if (!sb) throw new Error('Orvya is not connected yet.');
-  const queries = [
-    sb.from('follows').select('follower_id', { count: 'exact', head: true }).eq('followed_id', profileId),
-    sb.from('follows').select('followed_id', { count: 'exact', head: true }).eq('follower_id', profileId),
-  ];
+  const queries = [sb.from('profiles').select('followers_count, following_count').eq('id', profileId).maybeSingle()];
   if (viewerId && viewerId !== profileId) {
-    queries.push(sb.from('follows').select('followed_id').eq('follower_id', viewerId).eq('followed_id', profileId).maybeSingle());
+    queries.push(sb.from('follows').select('following_id').eq('follower_id', viewerId).eq('following_id', profileId).maybeSingle());
   }
-  const [followers, following, relationship] = await Promise.all(queries);
-  if (followers.error) throw followers.error;
-  if (following.error) throw following.error;
+  const [profile, relationship] = await Promise.all(queries);
+  if (profile.error) throw profile.error;
   if (relationship?.error) throw relationship.error;
+  if (!profile.data) throw new Error('Profile not found.');
   return {
-    followers: followers.count || 0,
-    following: following.count || 0,
+    followers: profile.data.followers_count || 0,
+    following: profile.data.following_count || 0,
     isFollowing: !!relationship?.data,
   };
+}
+
+export async function fetchProfileConnections(profileId, direction = 'followers') {
+  const sb = getClient();
+  if (!sb) throw new Error('Orvya is not connected yet.');
+  const followers = direction === 'followers';
+  const profileRelation = followers
+    ? 'follower:profiles!follows_follower_id_fkey(id, display_name, username, avatar_url, headline)'
+    : 'following:profiles!follows_following_id_fkey(id, display_name, username, avatar_url, headline)';
+  const column = followers ? 'following_id' : 'follower_id';
+  const relation = followers ? 'follower' : 'following';
+  const { data, error } = await sb.from('follows')
+    .select(`created_at, ${profileRelation}`)
+    .eq(column, profileId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data || []).map((row) => row[relation]).filter(Boolean);
 }
 
 export async function followCreator(profileId) {
   const sb = getClient();
   if (!sb) throw new Error('Orvya is not connected yet.');
-  const { error } = await sb.from('follows').insert({ followed_id: profileId });
+  const { error } = await sb.from('follows').insert({ following_id: profileId });
+  if (error?.code === '23505') return false;
   if (error) throw error;
+  return true;
 }
 
 export async function unfollowCreator(profileId) {
@@ -56,7 +73,7 @@ export async function unfollowCreator(profileId) {
   if (!userData?.user) throw new Error('Sign in to continue.');
   const { error } = await sb.from('follows').delete()
     .eq('follower_id', userData.user.id)
-    .eq('followed_id', profileId);
+    .eq('following_id', profileId);
   if (error) throw error;
 }
 

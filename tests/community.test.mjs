@@ -58,6 +58,7 @@ test('community page and data layer do not assign innerHTML, and video UI uses r
   const page = readFileSync(join(root, 'js/community-page.js'), 'utf8');
   const data = readFileSync(join(root, 'js/data-access/community.js'), 'utf8');
   const home = readFileSync(join(root, 'js/home-feed.js'), 'utf8');
+  const profiles = readFileSync(join(root, 'js/profile-page.js'), 'utf8');
   for (const [name, source] of [['community-page.js', page], ['community.js', data], ['home-feed.js', home]]) {
     assert.doesNotMatch(source, /\.innerHTML\s*=/, name);
     assert.doesNotMatch(source, /outerHTML\s*=/, name);
@@ -73,6 +74,11 @@ test('community page and data layer do not assign innerHTML, and video UI uses r
   assert.match(home, /controlsList: 'nodownload'/);
   assert.match(page, /classifyPostCategory/);
   assert.match(data, /classifyPostCategory/);
+  assert.match(page, /profile\.html\?id=/);
+  assert.match(home, /profile\.html\?id=/);
+  assert.match(profiles, /fetchFollowStats/);
+  assert.match(profiles, /followers\.html\?profile=/);
+  assert.match(profiles, /chats\.html\?to=/);
 });
 
 test('community.html is wired for real community data and video composer', () => {

@@ -5,16 +5,17 @@ import { el, icon, avatar, skeleton, emptyState, errorState, toast, openModal, c
 import { authState, initAuth, isAuthConfigured } from './auth.js';
 import { CATEGORIES, categoryLabel, categoryTone, categoryIsReviewed, classifyPostCategory } from './taxonomy.js';
 import { timeAgo } from './format.js';
+import { followToggle } from './follow-toggle.js';
 import { REACTION_TYPES, REPORT_REASONS, validateMediaSelection, friendlyCommunityError, formatDuration, postCanEdit, MAX_IMAGES } from './community-utils.js';
 import {
-  fetchPostsPage, fetchReviewSettings, fetchComments, addComment, deleteComment,
+  fetchCommunityFeedPage, fetchReviewSettings, fetchComments, addComment, deleteComment,
   setReaction, toggleSave, submitReport, blockUser, createPost, updatePost, deletePost,
   postMediaUrl,
 } from './data-access/community.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
-  q: '', category: 'all', page: 0, pageSize: 8, req: 0,
+  q: '', category: 'all', feedTab: 'local', cursor: null, pageSize: 8, req: 0,
   posts: new Map(), reviews: new Map(), user: null,
   composerImages: [], composerVideo: null, composerVideoDuration: null,
   editingId: null, openComments: new Set(),
@@ -44,7 +45,9 @@ function reviewNotice(category) {
 
 function publicProfileHref(author) {
   if (!author) return 'profile.html';
-  return author.username ? `profile.html?u=${encodeURIComponent(author.username)}` : 'profile.html';
+  return author.username
+    ? `profile.html?u=${encodeURIComponent(author.username)}`
+    : author.id ? `profile.html?id=${encodeURIComponent(author.id)}` : 'profile.html';
 }
 
 function mediaGallery(post) {
@@ -143,14 +146,19 @@ function renderPostCard(post) {
   initDropdown(menu);
 
   const pending = post.status === 'pending';
+  const followButton = post.author_id && state.user?.id !== post.author_id
+    ? followToggle(post.author, post.isFollowing)
+    : null;
   const card = el('article', { class: `post glass ${pending ? 'post--pending' : ''}`, id: `post-${post.id}`, 'aria-label': `Post by ${authorName}` },
     el('header', { class: 'post__head' },
       el('div', { class: 'post__who' },
         el('div', { class: 'cluster' },
           el('a', { class: 'post__author', href: authorHref }, authorName),
+          followButton,
           pending && el('span', { class: 'badge badge--warning' }, reviewOn ? 'Awaiting review' : 'Not published')),
         el('span', { class: 't-meta' }, el('time', { datetime: post.published_at || post.created_at }, timeAgo(post.published_at || post.created_at)), post.location ? ` · ${post.location}` : '')),
-      avatar({ name: authorName, src: post.author?.avatar_url || '', size: '2.6rem' }), menu),
+      el('a', { class: 'post__avatar-link', href: authorHref, 'aria-label': `View ${authorName}'s profile` },
+        avatar({ name: authorName, src: post.author?.avatar_url || '', size: '2.6rem' })), menu),
     el('p', { class: 'post__body' }, post.content),
     mediaGallery(post),
     el('div', { class: 'post__tags' },
@@ -387,21 +395,47 @@ function renderChips() {
   }, id === 'all' ? 'All' : categoryLabel(id))));
 }
 
+function renderFeedTabs() {
+  const host = $('community-feed-tabs');
+  if (!host) return;
+  host.replaceChildren(...[
+    ['local', 'For You / Local'],
+    ['following', 'Following'],
+  ].map(([id, label]) => el('button', {
+    class: 'chip',
+    type: 'button',
+    role: 'tab',
+    'aria-selected': String(state.feedTab === id),
+    onClick: () => {
+      if (id === 'following' && !state.user) { signInPrompt('see posts from creators you follow'); return; }
+      state.feedTab = id;
+      renderFeedTabs();
+      load(true);
+    },
+  }, label)));
+}
+
 async function load(reset) {
   const req = ++state.req;
   const list = $('community-list');
   const more = $('community-more');
   const status = $('community-status');
   if (reset) {
-    state.page = 0;
+    state.cursor = null;
     list.replaceChildren(...Array.from({ length: 3 }, () => el('div', { class: 'glass post' }, skeleton(3))));
     more.hidden = true; status.textContent = 'Loading posts…';
   }
   more.disabled = true;
   try {
-    const res = await fetchPostsPage({ q: state.q, category: state.category, page: state.page + 1, pageSize: state.pageSize, userId: state.user?.id || null });
+    const res = await fetchCommunityFeedPage({
+      q: state.q,
+      category: state.category,
+      following: state.feedTab === 'following',
+      cursor: reset ? null : state.cursor,
+      pageSize: state.pageSize,
+      userId: state.user?.id || null,
+    });
     if (req !== state.req) return;
-    state.page += 1;
     if (reset) { list.replaceChildren(); state.posts.clear(); }
     for (const post of res.items) { state.posts.set(post.id, post); list.append(renderPostCard(post)); }
     if (!list.children.length) {
@@ -411,8 +445,9 @@ async function load(reset) {
         action: el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => { $('community-search').value = ''; state.q = ''; state.category = 'all'; renderChips(); load(true); } }, 'Clear filters'),
       }));
     }
+    state.cursor = res.nextCursor;
     more.hidden = !res.hasMore;
-    status.textContent = res.total ? `Showing ${list.querySelectorAll('article').length} of ${res.total} posts.` : '';
+    status.textContent = res.items.length ? `Showing ${list.querySelectorAll('article').length} posts.` : '';
   } catch (error) {
     if (req !== state.req) return;
     if (reset) {
@@ -435,9 +470,18 @@ async function init() {
   $('community-app').hidden = false;
   await initAuth();
   state.user = authUser();
+  document.addEventListener('orvya:follow', (event) => {
+    for (const post of state.posts.values()) {
+      if (post.author_id === event.detail.profileId) post.isFollowing = event.detail.following;
+    }
+  });
   document.addEventListener('orvya:auth', (event) => {
     const previous = state.user?.id;
     state.user = event.detail.user;
+    if (!state.user && state.feedTab === 'following') {
+      state.feedTab = 'local';
+      renderFeedTabs();
+    }
     if (state.user?.id && state.user.id !== previous) {
       fillComposer(null);
       load(true);
@@ -449,6 +493,7 @@ async function init() {
   try { state.reviews = await fetchReviewSettings(); } catch { state.reviews = new Map(); }
   wireComposer();
   fillComposer(null);
+  renderFeedTabs();
   renderChips();
   let timer;
   $('community-search').addEventListener('input', () => {

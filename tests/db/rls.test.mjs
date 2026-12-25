@@ -29,14 +29,14 @@ describe('structure and exposure', () => {
   });
   it('anon can execute only the intended functions', async () => {
     const r = await su("select n.nspname||'.'||p.proname as f from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and has_function_privilege('anon', p.oid, 'execute') order by 1");
-    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.community_feed_page', 'public.record_ad_event']);
+    assert.deepEqual(r.map((x) => x.f), ['private.has_role', 'private.is_active', 'private.is_admin', 'private.is_blocked', 'private.is_business_member', 'private.is_moderator', 'private.try_uuid', 'public.community_feed_cursor_page', 'public.community_feed_page', 'public.record_ad_event']);
   });
   it('anon has no table privileges on private/sensitive tables', async () => {
-    for (const t of ['user_roles', 'account_restrictions', 'moderation_actions', 'user_blocks', 'saved_items', 'notifications', 'notification_preferences', 'reports', 'ad_events', 'business_members'])
+    for (const t of ['user_roles', 'account_restrictions', 'moderation_actions', 'user_blocks', 'saved_items', 'notifications', 'notification_preferences', 'reports', 'ad_events', 'business_members', 'conversations', 'messages'])
       await denied(null, `select * from public.${t}`);
   });
   it('upload buckets only allow safe image/video types (no SVG, no scripts) and have size limits', async () => {
-    const r = await su('select id, allowed_mime_types, file_size_limit from storage.buckets');
+    const r = await su('select id, public, allowed_mime_types, file_size_limit from storage.buckets');
     assert.ok(r.length >= 6);
     for (const b of r.filter((bucket) => bucket.id !== 'post-videos')) {
       assert.ok(!b.allowed_mime_types.includes('image/svg+xml'), b.id);
@@ -46,6 +46,10 @@ describe('structure and exposure', () => {
     assert.ok(video, 'post-videos bucket exists');
     assert.equal(Number(video.file_size_limit), 52428800);
     assert.deepEqual([...video.allowed_mime_types].sort(), ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']);
+    const chats = r.find((b) => b.id === 'chat-images');
+    assert.equal(chats.public, false);
+    assert.equal(Number(chats.file_size_limit), 2097152);
+    assert.deepEqual([...chats.allowed_mime_types], ['image/webp']);
   });
 });
 
@@ -65,6 +69,14 @@ describe('profiles and roles', () => {
     assert.equal((await rows(U.alice, "update public.profiles set bio='pwned' where id=$1 returning id", [U.bob])).length, 0);
   });
   it('users cannot change protected profile columns', async () => { await denied(U.alice, "update public.profiles set id=$1 where id=$2", [U.bob, U.alice]); });
+  it('only admins can verify profiles, and the decision is audited', async () => {
+    await denied(U.alice, 'update public.profiles set is_verified=true where id=$1', [U.alice]);
+    await denied(U.alice, "select public.admin_set_profile_verification($1, true, 'checked')", [U.alice]);
+    await rows(U.admin, "select public.admin_set_profile_verification($1, true, 'identity reviewed')", [U.alice]);
+    assert.equal((await rows(null, 'select is_verified from public.profiles where id=$1', [U.alice]))[0].is_verified, true);
+    await rows(U.admin, "select public.admin_set_profile_verification($1, false, 'review revoked')", [U.alice]);
+    assert.equal((await su("select count(*)::int n from public.moderation_actions where target_type='profile' and target_id=$1", [U.alice]))[0].n, 2);
+  });
   it('users cannot read other users roles or write roles', async () => {
     assert.equal((await rows(U.alice, 'select * from public.user_roles')).length, 0);
     await denied(U.alice, "insert into public.user_roles (user_id, role) values ($1, 'admin')", [U.alice]);
@@ -164,11 +176,23 @@ describe('posts', () => {
     assert.equal((await rows(U.bob, 'delete from public.reactions where user_id=$1 returning id', [U.bob])).length, 2);
   });
   it('follows: no self-follow, no duplicates, own removal only', async () => {
-    await fails(U.alice, 'insert into public.follows (followed_id) values ($1)', [U.alice]);
-    await rows(U.alice, 'insert into public.follows (followed_id) values ($1)', [U.bob]);
-    assert.equal((await fails(U.alice, 'insert into public.follows (followed_id) values ($1)', [U.bob])).code, '23505');
-    await denied(U.alice, 'insert into public.follows (follower_id, followed_id) values ($1,$2)', [U.carol, U.bob]);
+    const beforeAlice = (await rows(null, 'select following_count from public.profiles where id=$1', [U.alice]))[0].following_count;
+    const beforeBob = (await rows(null, 'select followers_count from public.profiles where id=$1', [U.bob]))[0].followers_count;
+    await fails(U.alice, 'insert into public.follows (following_id) values ($1)', [U.alice]);
+    await rows(U.alice, 'insert into public.follows (following_id) values ($1)', [U.bob]);
+    assert.equal(Number((await rows(null, 'select following_count from public.profiles where id=$1', [U.alice]))[0].following_count), Number(beforeAlice) + 1);
+    assert.equal(Number((await rows(null, 'select followers_count from public.profiles where id=$1', [U.bob]))[0].followers_count), Number(beforeBob) + 1);
+    assert.equal((await fails(U.alice, 'insert into public.follows (following_id) values ($1)', [U.bob])).code, '23505');
+    await denied(U.alice, 'insert into public.follows (follower_id, following_id) values ($1,$2)', [U.carol, U.bob]);
     assert.equal((await rows(U.carol, 'delete from public.follows returning 1')).length, 0);
+    const beforeCarol = (await rows(null, 'select followers_count from public.profiles where id=$1', [U.carol]))[0].followers_count;
+    await su('update public.follows set following_id=$1 where follower_id=$2 and following_id=$3', [U.carol, U.alice, U.bob]);
+    assert.equal(Number((await rows(null, 'select followers_count from public.profiles where id=$1', [U.bob]))[0].followers_count), Number(beforeBob));
+    assert.equal(Number((await rows(null, 'select followers_count from public.profiles where id=$1', [U.carol]))[0].followers_count), Number(beforeCarol) + 1);
+    await su('update public.follows set following_id=$1 where follower_id=$2 and following_id=$3', [U.bob, U.alice, U.carol]);
+    await rows(U.alice, 'delete from public.follows where following_id=$1', [U.bob]);
+    assert.equal(Number((await rows(null, 'select following_count from public.profiles where id=$1', [U.alice]))[0].following_count), Number(beforeAlice));
+    assert.equal(Number((await rows(null, 'select followers_count from public.profiles where id=$1', [U.bob]))[0].followers_count), Number(beforeBob));
   });
   it('saved items are private and de-duplicated', async () => {
     await rows(U.alice, "insert into public.saved_items (item_type, item_id) values ('post',$1)", [pPub.id]);
@@ -584,7 +608,7 @@ describe('ranked community feed (migration 0011)', () => {
   it('uses follow affinity and engagement while keeping RLS visibility', async () => {
     const followed = (await rows(U.bob, "insert into public.posts (content, category) values ('Software feed-rank-unique followed creator', 'technology') returning id"))[0];
     const engaged = (await rows(U.carol, "insert into public.posts (content, category) values ('Software feed-rank-unique engaged creator', 'technology') returning id"))[0];
-    await rows(U.spam, 'insert into public.follows (followed_id) values ($1)', [U.bob]);
+    await rows(U.spam, 'insert into public.follows (following_id) values ($1)', [U.bob]);
 
     let ranked = await rows(U.spam, "select post_id, total_count from public.community_feed_page('technology', 'feed-rank-unique', 1, 10)");
     assert.equal(ranked[0].post_id, followed.id, 'a followed creator receives a feed-affinity boost');
@@ -600,5 +624,71 @@ describe('ranked community feed (migration 0011)', () => {
     const anonymous = await rows(null, "select post_id, total_count from public.community_feed_page('technology', 'feed-rank-unique', 1, 10)");
     assert.equal(anonymous.length, 2, 'RLS hides a pending post from anonymous feed results');
     assert.ok(anonymous.every((post) => Number(post.total_count) === 2));
+  });
+});
+
+describe('cursor community feed (migration 0013)', () => {
+  it('paginates public posts without overlap and limits the following feed to followed authors', async () => {
+    const bobPost = (await rows(U.bob, "insert into public.posts (content, category) values ('cursor-feed-unique Bob', 'general') returning id"))[0];
+    await rows(U.carol, "insert into public.posts (content, category) values ('cursor-feed-unique Carol', 'general')");
+    await rows(U.spam, 'insert into public.follows (following_id) values ($1) on conflict do nothing', [U.bob]);
+
+    const first = (await rows(U.alice, "select post_id, cursor_rank, cursor_at, cursor_id, cursor_as_of from public.community_feed_cursor_page(p_search => 'cursor-feed-unique', p_page_size => 1)"))[0];
+    assert.ok(first);
+    const second = await rows(U.alice, "select post_id from public.community_feed_cursor_page(p_search => 'cursor-feed-unique', p_cursor_rank => $1, p_cursor_at => $2, p_cursor_id => $3, p_as_of => $4, p_page_size => 1)", [first.cursor_rank, first.cursor_at, first.cursor_id, first.cursor_as_of]);
+    assert.equal(second.length, 1);
+    assert.notEqual(second[0].post_id, first.post_id, 'the next cursor page does not repeat the prior post');
+
+    const following = await rows(U.spam, "select post_id from public.community_feed_cursor_page(p_search => 'cursor-feed-unique', p_following => true, p_page_size => 10)");
+    assert.deepEqual(following.map((post) => post.post_id), [bobPost.id]);
+    assert.deepEqual(await rows(null, "select post_id from public.community_feed_cursor_page(p_search => 'cursor-feed-unique', p_following => true, p_page_size => 10)"), []);
+  });
+});
+
+describe('private chats and message requests (migration 0013)', () => {
+  it('creates one canonical conversation and restricts messages to its two members', async () => {
+    const first = (await rows(U.alice, 'select public.start_direct_conversation($1) id', [U.bob]))[0].id;
+    const second = (await rows(U.bob, 'select public.start_direct_conversation($1) id', [U.alice]))[0].id;
+    assert.equal(first, second, 'starting from either profile reuses the same one-to-one thread');
+    const request = (await rows(U.alice, 'select status, requester_id from public.conversations where id=$1', [first]))[0];
+    assert.equal(request.status, 'request', 'unverified or non-mutual accounts start in Message Requests');
+    assert.equal(request.requester_id, U.alice);
+    assert.equal((await rows(U.carol, 'select id from public.conversations where id=$1', [first])).length, 0);
+
+    const imagePath = `${first}/${U.alice}/00000000-0000-0000-0000-000000000001.webp`;
+    await rows(U.alice, "insert into storage.objects (bucket_id, name) values ('chat-images', $1)", [imagePath]);
+    assert.equal((await rows(U.bob, 'select name from storage.objects where bucket_id=$1', ['chat-images'])).length, 0, 'request media is hidden until attached to a message');
+    await rows(U.alice, 'insert into public.messages (conversation_id, body, media_url) values ($1, null, $2)', [first, imagePath]);
+    const firstMessage = (await rows(U.bob, 'select body, media_url from public.messages where conversation_id=$1', [first]))[0];
+    assert.equal(firstMessage.body, null);
+    assert.equal(firstMessage.media_url, imagePath);
+    assert.equal((await rows(U.bob, "select name from storage.objects where bucket_id='chat-images' and name=$1", [imagePath])).length, 1);
+    assert.equal((await rows(U.carol, "select name from storage.objects where bucket_id='chat-images' and name=$1", [imagePath])).length, 0);
+    assert.equal((await rows(U.carol, 'select id from public.messages where conversation_id=$1', [first])).length, 0);
+    await denied(U.bob, 'insert into public.messages (conversation_id, body) values ($1, $2)', [first, 'Not accepted']);
+    await denied(U.carol, 'insert into public.messages (conversation_id, body) values ($1, $2)', [first, 'Not invited']);
+    await rows(U.bob, 'select public.accept_message_request($1)', [first]);
+    await rows(U.bob, 'insert into public.messages (conversation_id, body) values ($1, $2)', [first, 'Accepted']);
+    assert.equal((await rows(U.alice, 'select body from public.messages where conversation_id=$1 order by created_at desc limit 1', [first]))[0].body, 'Accepted');
+    await rows(U.alice, 'select public.mark_conversation_read($1)', [first]);
+    assert.ok((await rows(U.bob, 'select read_at from public.messages where conversation_id=$1 order by created_at desc limit 1', [first]))[0].read_at);
+    await denied(U.alice, 'insert into public.conversations (user_a_id, user_b_id) values ($1, $2)', [U.alice, U.carol]);
+    assert.equal((await rows(U.alice, 'select last_message_at from public.conversations where id=$1', [first]))[0].last_message_at != null, true);
+  });
+  it('allows accepted conversations only for verified reciprocal follows', async () => {
+    await rows(U.alice, 'insert into public.follows (following_id) values ($1)', [U.carol]);
+    await rows(U.carol, 'insert into public.follows (following_id) values ($1)', [U.alice]);
+    await rows(U.admin, "select public.admin_set_profile_verification($1, true, 'identity reviewed')", [U.alice]);
+    await rows(U.admin, "select public.admin_set_profile_verification($1, true, 'identity reviewed')", [U.carol]);
+    const id = (await rows(U.alice, 'select public.start_direct_conversation($1) id', [U.carol]))[0].id;
+    assert.equal((await rows(U.alice, 'select status from public.conversations where id=$1', [id]))[0].status, 'accepted');
+  });
+  it('blocks self-chat, anonymous starts, and messaging after either user blocks the other', async () => {
+    assert.equal((await fails(U.alice, 'select public.start_direct_conversation($1)', [U.alice])).code, '22023');
+    await denied(null, 'select public.start_direct_conversation($1)', [U.bob]);
+    await rows(U.bob, 'insert into public.user_blocks (blocked_id) values ($1)', [U.alice]);
+    await denied(U.alice, 'select public.start_direct_conversation($1)', [U.bob]);
+    const conversation = (await rows(U.alice, 'select id from public.conversations where user_a_id=$1 and user_b_id=$2', [U.alice < U.bob ? U.alice : U.bob, U.alice < U.bob ? U.bob : U.alice]))[0];
+    await denied(U.alice, 'insert into public.messages (conversation_id, body) values ($1, $2)', [conversation.id, 'Blocked message']);
   });
 });

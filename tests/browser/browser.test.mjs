@@ -49,9 +49,9 @@ describe('every page loads cleanly at phone, tablet and desktop widths in both t
         assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), theme);
         if (page !== 'style-preview.html') {
           assert.equal(await $count(p, '.site-header'), 1, 'shell mounted once'); assert.equal(await $count(p, 'h1'), 1);
-          assert.equal(await visible(p, '.bottom-nav'), w <= 1023, 'bottom nav only on small screens');
-          assert.equal(await visible(p, '.primary-nav'), w >= 1024, 'pill nav only on large screens');
-          if (w >= 1024) assert.ok(await p.$eval('.primary-nav', (n) => n.getBoundingClientRect().height) < 64, 'nav must be a single line');
+          const feedPage = ['index.html', 'community.html', 'politics.html'].includes(page);
+          assert.equal(await visible(p, '.bottom-nav'), w <= 1023 && !feedPage, 'bottom nav is limited to small non-feed pages');
+          assert.equal(await visible(p, '.header-quick-nav'), true, 'quick actions stay in the top bar');
         }
         if (process.env.SHOTS) await p.screenshot({ path: `shots/${page}-${w}-${theme}.png`, fullPage: true });
       } finally { await p.close(); }
@@ -62,14 +62,14 @@ describe('every page loads cleanly at phone, tablet and desktop widths in both t
 describe('navigation', () => {
   it('every desktop nav, footer and bottom-nav link leads to a working page', async () => {
     const p = await open('index.html', { w: 1440 });
-    const hrefs = await p.$$eval('.primary-nav a, .site-footer a, .bottom-nav a, .drawer a', (a) => [...new Set(a.map((x) => x.getAttribute('href')))]);
+    const hrefs = await p.$$eval('.header-quick-nav a, .site-footer a, .bottom-nav a, .drawer a', (a) => [...new Set(a.map((x) => x.getAttribute('href')))]);
     assert.ok(hrefs.length >= 11);
     for (const h of hrefs) { const r = await fetch(`${base}/${h}`); assert.equal(r.status, 200, h); }
     await p.close();
   });
   it('the current page is marked in the nav (aria-current)', async () => {
     const p = await open('opportunities.html', { w: 1440 });
-    assert.equal(await p.$eval('.primary-nav [aria-current="page"]', (n) => n.textContent.trim()), 'Opportunities'); await p.close();
+    assert.equal(await p.$eval('.drawer__nav [aria-current="page"]', (n) => n.textContent.trim()), 'Opportunities'); await p.close();
   });
   it('header search submits to search.html with the query, shown as plain text (no HTML injection)', async () => {
     const p = await open('index.html', { w: 1440 });
@@ -155,9 +155,25 @@ describe('mobile', () => {
     await p.keyboard.press('Escape'); await new Promise((r) => setTimeout(r, 200)); assert.equal(await p.$eval('dialog.drawer', (d) => d.open), false); await p.close();
   });
   it('bottom nav: every item has an accessible name; touch targets are at least 44px', async () => {
-    const p = await open('index.html', { w: 390, h: 844 });
+    const p = await open('opportunities.html', { w: 390, h: 844 });
     const items = await p.$$eval('.bottom-nav__item', (n) => n.map((x) => ({ name: x.textContent.trim(), h: x.getBoundingClientRect().height, w: x.getBoundingClientRect().width })));
-    assert.equal(items.length, 6); for (const i of items) { assert.ok(i.name.length > 1, 'accessible name'); assert.ok(i.h >= 44 && i.w >= 36, JSON.stringify(i)); } await p.close();
+    assert.equal(items.length, 3); assert.equal(items[1].name, 'Post');
+    assert.ok(await p.$eval('.bottom-nav__item--post', (n) => n.getAttribute('href').includes('#composer')));
+    for (const i of items) { assert.ok(i.name.length > 1, 'accessible name'); assert.ok(i.h >= 44 && i.w >= 36, JSON.stringify(i)); } await p.close();
+  });
+  it('bottom navigation is hidden on feed pages', async () => {
+    const p = await open('index.html', { w: 390, h: 844 });
+    assert.equal(await visible(p, '.bottom-nav'), false);
+    await p.close();
+  });
+  it('top bar hides while scrolling and returns after scrolling pauses', async () => {
+    const p = await open('index.html', { w: 390, h: 844 });
+    await p.evaluate(() => window.scrollTo(0, 500));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(await p.$eval('.site-header', (n) => n.classList.contains('site-header--scrolling')));
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await p.$eval('.site-header', (n) => n.classList.contains('site-header--scrolling')), false);
+    await p.close();
   });
   it('mobile search opens and focuses the input', async () => {
     const p = await open('index.html', { w: 390, h: 844 }); await p.click('.site-header [aria-label="Search"]');

@@ -3,7 +3,7 @@
 Status: migrations written and **tested on a local PostgreSQL (PGlite) with a mocked Supabase `auth`/`storage`**. They have **not yet been applied to a real Supabase project**. Do the checks in section 4 after applying.
 
 ## 1. Applying the migrations to your Supabase project
-Files are in `supabase/migrations/`, named in order. Apply them in order, once. If you already applied migrations 0001-0010, apply only 0011 (migrations are never edited after they are applied).
+Files are in `supabase/migrations/`, named in order. Apply them in order, once. If you already applied migrations through 0012, apply only 0013 (migrations are never edited after they are applied).
 
 **Option A, SQL Editor (simplest):** Supabase dashboard > SQL Editor > paste each file in order > Run. Stop at the first error and tell me the message.
 **Option B, Supabase CLI:** `npx supabase login`, `npx supabase link --project-ref YOUR_REF`, `npx supabase db push`.
@@ -36,9 +36,9 @@ After that, admins grant/revoke roles with `select public.admin_set_role('<user 
 | Ads | Advertisers can draft and submit. Only staff approve. Impressions/clicks are written only by `record_ad_event()` (live ads only, de-duplicated per anonymous session, 30 events/min cap). |
 | Notifications | Users cannot create them. Only trusted server code calls `private.create_notification()`, which is idempotent through `dedupe_key`. |
 | Anti-spam | Per-user hourly/daily insert limits on posts, comments, listings, opportunities, events, projects, ads and reports (moderators exempt). |
-| Storage | 5 public-read buckets, JPEG/PNG/WebP only (no SVG), 2-5 MB limits. Uploads only into your own folder `<user id>/...`; `business-images` only into `<business id>/...` for business members. |
+| Storage | Public image/video buckets have MIME and size limits. Chat images use a private WebP-only bucket; message participants are the only readers. Uploads are restricted to owner/conversation paths. |
 
-Tables (22; `category_settings` was added by migration 0009): profiles, user_roles, account_restrictions, moderation_actions, user_blocks, posts, comments, reactions, follows, saved_items, businesses, business_members, marketplace_listings, opportunities, events, projects, advertisements, ad_events, notifications, notification_preferences, reports, category_settings.
+Tables (24; `category_settings` was added by migration 0009, and `conversations` / `messages` by 0012): profiles, user_roles, account_restrictions, moderation_actions, user_blocks, posts, comments, reactions, follows, saved_items, businesses, business_members, marketplace_listings, opportunities, events, projects, advertisements, ad_events, notifications, notification_preferences, reports, category_settings, conversations, messages.
 
 **Deferred on purpose** (added with the feature that needs them): `device_subscriptions` (only if browser push is built, Milestone 10), `project_enquiries` and private project documents (Milestone 9, must be private), advertisement budget/pricing (no commercial workflow exists yet).
 
@@ -53,7 +53,7 @@ Run these after applying the migrations. Replace the URL and anon key with yours
 
 ## 5. Running the automated database tests
 ```
-npm run test:db     # installs PGlite (dev only) inside tests/db, then runs 72 tests
+npm run test:db     # installs PGlite (dev only) inside tests/db, then runs 83 tests
 ```
 What they prove: RLS on every table, anon/authenticated/moderator/admin permissions, ownership, business membership, notification privacy, storage folder rules, ad tracking rules, privilege-escalation attempts, suspension, and audit-log immutability. To prove the tests are meaningful, 9 deliberate security breaks (for example "posts readable by everyone", "admin check removed", "RLS forgotten on a table") were each caught by the suite.
 
@@ -75,8 +75,20 @@ What they do **not** prove: behaviour of the real Supabase Auth, the real Storag
 - Advertisements cannot be targeted at `politics` (constraint `ads_no_political_targeting`) until a political advertising policy exists.
 - 9 new database tests cover all of this, and 5 deliberate breaks of these rules were each caught. The policy itself is in `docs/POLITICS_POLICY.md` (draft).
 
-## 8. Creator follows and feed ranking (migration 0011)
-- Profiles display follower/following totals and let signed-in users follow or unfollow creators. The existing `follows` table and its row policies remain the source of truth.
-- The community feed ranks visible posts using recent reactions, comments (weighted twice), and a boost for creators the viewer follows. The score decays with age over a 72-hour time constant, and ties use publish time. Ranking is performed by `community_feed_page` under caller RLS; it does not expose hidden posts or private data.
+## 8. Creator follows and feed ranking (migrations 0011 and 0013)
+- `follows(follower_id, following_id, created_at)` prevents self-follows and duplicate pairs. Migration 0013 renames the original `followed_id` column.
+- `profiles.followers_count` and `profiles.following_count` are cached and atomically maintained by database triggers; profile loads read these columns instead of counting follow rows.
+- Profile and post-header Follow controls update optimistically and roll back if the database rejects the change.
+- Community has **For You / Local** and **Following** tabs. Both are cursor-paginated by the ranked score/time/id tuple; Following adds a database-enforced author-follow filter. Only published posts are returned, with RLS still enforced.
+- Feed ranking uses recent reactions, comments (weighted twice), a boost for creators the viewer follows, and a 72-hour age-decay constant. The stable time anchor is carried across cursor pages.
+- Profile verification is an admin-managed flag, changed only through `admin_set_profile_verification()` with an audit note.
 - Post categories are assigned automatically from text cues when posts are created or edited. Ambiguous text falls back to General discussion. Images and videos are not semantically analyzed; actual media recognition would require a separate vision/AI service.
 - Video players hide the native download control where supported. This is a playback UI setting, not DRM; viewers can still access media through browser tools.
+
+## 9. Private chats and Message Requests (migrations 0012 and 0013)
+- Conversations are canonical one-to-one pairs in `conversations(user_a_id, user_b_id)`. Existing threads remain accepted; new threads are accepted only when both users are verified and mutually follow each other. Other new threads enter **Message Requests**.
+- Request senders may send one initial message; the recipient must accept before further messages are allowed. New requests are limited to 20 per sender per day. Message inserts are limited to 60 per hour per sender.
+- Messages support text and a compressed WebP image (up to 2 MB). The `chat-images` bucket is private; its paths are scoped to a conversation and both participants. Signed URLs are created only after participant access is checked.
+- Messages include `read_at`; opening a conversation marks incoming messages read through a participant-checked RPC.
+- RLS limits conversation/message reads and writes to the two participants, and blocks/suspension prevent starting or continuing chats. Clients cannot create conversation rows or alter participants/status directly.
+- The client subscribes to Realtime only for the currently open conversation (filtered message events and that conversation’s status). It removes the prior channel when switching. Group chats, voice notes, and typing indicators are out of scope.

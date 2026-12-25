@@ -9,11 +9,14 @@ export const MODULES = [
   { id: 'politics', label: 'Politics', href: 'politics.html', icon: 'politics', tone: 'sky' },
 ];
 export const AUTH = { login: 'login.html', register: 'register.html', forgot: 'forgot-password.html', reset: 'reset-password.html', callback: 'auth-callback.html',
-  notifications: 'notifications.html', search: 'search.html', settings: 'settings.html', profile: 'profile.html' };
+  notifications: 'notifications.html', search: 'search.html', settings: 'settings.html', profile: 'profile.html', chats: 'chats.html', followers: 'followers.html' };
 export const FOOTER_LINKS = [
   { label: 'About', href: 'about.html' }, { label: 'Contact', href: 'contact.html' }, { label: 'Guidelines', href: 'guidelines.html' },
   { label: 'Privacy Policy', href: 'privacy.html' }, { label: 'Terms', href: 'terms.html' },
   { label: 'Politics', href: 'politics.html' }, { label: 'Report Abuse', href: 'report.html' },
 ];
-// Mobile bottom bar: Home + four modules + "More" (opens the drawer, which lists all five modules).
-export const BOTTOM_NAV = [HOME, ...MODULES.slice(0, 4)];
+export const BOTTOM_NAV = [
+  { id: 'chats', label: 'Chats', href: AUTH.chats, icon: 'chat' },
+  { id: 'post', label: 'Post', href: 'community.html#composer', icon: 'plus' },
+  { id: 'followers', label: 'Followers', href: AUTH.followers, icon: 'users' },
+];

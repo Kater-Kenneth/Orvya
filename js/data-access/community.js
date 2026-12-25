@@ -41,15 +41,18 @@ export async function fetchReviewSettings() {
 async function hydratePosts(sb, posts, userId) {
   if (!posts.length) return posts;
   const ids = posts.map((post) => post.id);
+  const authorIds = [...new Set(posts.map((post) => post.author_id).filter(Boolean))];
   const queries = [
     sb.from('reactions').select('post_id, reaction_type, user_id').in('post_id', ids),
     sb.from('comments').select('post_id').eq('status', 'published').in('post_id', ids),
   ];
   if (userId) queries.push(sb.from('saved_items').select('item_id').eq('item_type', 'post').eq('user_id', userId).in('item_id', ids));
-  const [reactionsResult, commentsResult, savesResult] = await Promise.all(queries);
+  if (userId && authorIds.length) queries.push(sb.from('follows').select('following_id').eq('follower_id', userId).in('following_id', authorIds));
+  const [reactionsResult, commentsResult, savesResult, followsResult] = await Promise.all(queries);
   if (reactionsResult.error) throw reactionsResult.error;
   if (commentsResult.error) throw commentsResult.error;
   if (savesResult?.error) throw savesResult.error;
+  if (followsResult?.error) throw followsResult.error;
 
   const reactions = new Map();
   const myReaction = new Map();
@@ -64,18 +67,26 @@ async function hydratePosts(sb, posts, userId) {
   for (const row of commentsResult.data || []) commentCounts.set(row.post_id, (commentCounts.get(row.post_id) || 0) + 1);
 
   const saved = new Set((savesResult?.data || []).map((row) => row.item_id));
+  const followed = new Set((followsResult?.data || []).map((row) => row.following_id));
   return posts.map((post) => ({
     ...post,
     reactions: reactions.get(post.id) || { like: 0, love: 0, celebrate: 0, insightful: 0 },
     myReaction: myReaction.get(post.id) || null,
     commentCount: commentCounts.get(post.id) || 0,
     saved: saved.has(post.id),
+    isFollowing: followed.has(post.author_id),
+    isOwnPost: !!userId && post.author_id === userId,
   }));
 }
 
 /** Page of visible posts. RLS decides whether pending posts are visible (only to their author/staff). */
 export async function fetchPostsPage({ q = '', category = 'all', page = 1, pageSize = 8, userId = null } = {}) {
   const sb = client();
+  if (!userId) {
+    const { data: session, error: authError } = await sb.auth.getSession();
+    if (authError) throw authError;
+    userId = session.session?.user?.id || null;
+  }
   const from = (Math.max(1, page) - 1) * pageSize;
   const { data: ranked, error } = await sb.rpc('community_feed_page', {
     p_category: category && category !== 'all' ? category : null,
@@ -95,6 +106,41 @@ export async function fetchPostsPage({ q = '', category = 'all', page = 1, pageS
   }
   items = await hydratePosts(sb, items, userId);
   return { items, total, hasMore: from + ids.length < total };
+}
+
+/** Cursor-paginated public feed; the optional following filter is always scoped to auth.uid() in SQL. */
+export async function fetchCommunityFeedPage({ q = '', category = 'all', following = false, cursor = null, pageSize = 8, userId = null } = {}) {
+  const sb = client();
+  const { data: ranked, error } = await sb.rpc('community_feed_cursor_page', {
+    p_category: category && category !== 'all' ? category : null,
+    p_search: String(q || '').trim() || null,
+    p_following: !!following,
+    p_cursor_rank: cursor?.rank ?? null,
+    p_cursor_at: cursor?.at || null,
+    p_cursor_id: cursor?.id || null,
+    p_as_of: cursor?.asOf || null,
+    p_page_size: pageSize,
+  });
+  if (error) throw error;
+  const hasMore = (ranked || []).length > pageSize;
+  const page = (ranked || []).slice(0, pageSize);
+  const ids = page.map((row) => row.post_id);
+  let items = [];
+  if (ids.length) {
+    const { data, error: postError } = await sb.from('posts').select(POST_COLUMNS).in('id', ids);
+    if (postError) throw postError;
+    const byId = new Map((data || []).map((post) => [post.id, post]));
+    items = ids.map((id) => byId.get(id)).filter(Boolean);
+  }
+  items = await hydratePosts(sb, items, userId);
+  const last = page[page.length - 1];
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last
+      ? { rank: last.cursor_rank, at: last.cursor_at, id: last.cursor_id, asOf: last.cursor_as_of }
+      : null,
+  };
 }
 
 export async function fetchComments(postId) {

@@ -16,7 +16,12 @@ const strip = (u) => u.split('#')[0].split('?')[0];
 
 test('every navigation destination exists as a file', () => {
   const hrefs = [HOME.href, ...MODULES.map((m) => m.href), ...Object.values(AUTH), ...FOOTER_LINKS.map((l) => l.href), ...BOTTOM_NAV.map((m) => m.href)];
-  for (const h of hrefs) assert.ok(existsSync(join(root, h)), `missing page: ${h}`);
+  for (const h of hrefs) {
+    const page = join(root, strip(h));
+    assert.ok(existsSync(page), `missing page: ${h}`);
+    const fragment = h.split('#')[1];
+    if (fragment) assert.match(readFileSync(page, 'utf8'), new RegExp(`id=["']${fragment}["']`), `missing anchor: ${h}`);
+  }
 });
 test('all local href/src/stylesheet/script references in HTML files resolve', () => {
   for (const f of htmlFiles) {
@@ -107,6 +112,37 @@ test('creator profiles use follows and the community feed uses ranked pagination
   assert.match(migration, /reaction_count/);
   assert.match(migration, /followed_creator/);
   assert.equal(classifyPostCategory('A football match'), 'sports');
+});
+test('cached follows, post-header toggles, cursor tabs and request-only chats are wired', () => {
+  const profiles = readFileSync(join(root, 'js/data-access/profiles.js'), 'utf8');
+  const communityData = readFileSync(join(root, 'js/data-access/community.js'), 'utf8');
+  const communityPage = readFileSync(join(root, 'js/community-page.js'), 'utf8');
+  const communityHtml = readFileSync(join(root, 'community.html'), 'utf8');
+  const messaging = readFileSync(join(root, 'js/data-access/messaging.js'), 'utf8');
+  const chats = readFileSync(join(root, 'js/chats-page.js'), 'utf8');
+  const migration = readFileSync(join(root, 'supabase/migrations/20261225000013_follow_counts_cursor_feed_message_requests.sql'), 'utf8');
+  assert.match(profiles, /followers_count, following_count/);
+  assert.doesNotMatch(profiles, /count:\s*'exact'/);
+  assert.match(communityData, /community_feed_cursor_page/);
+  assert.match(communityData, /p_cursor_rank/);
+  assert.match(communityPage, /followToggle/);
+  assert.match(communityHtml, /For You \/ Local|community-feed-tabs/);
+  assert.match(migration, /follows_update_cached_counts/);
+  assert.match(migration, /public\.admin_set_profile_verification/);
+  assert.match(migration, /private\.can_access_chat_media/);
+  assert.match(chats, /Message requests/);
+  assert.match(messaging, /subscribeToConversation/);
+  assert.match(messaging, /conversation_id=eq\.\$\{conversationId\}/);
+});
+test('utility navigation includes chats, follower lists and a central post action', () => {
+  const nav = readFileSync(join(root, 'js/navigation.js'), 'utf8');
+  const chats = readFileSync(join(root, 'chats.html'), 'utf8');
+  const followers = readFileSync(join(root, 'followers.html'), 'utf8');
+  assert.deepEqual(BOTTOM_NAV.map((item) => item.id), ['chats', 'post', 'followers']);
+  assert.match(nav, /site-header--scrolling/);
+  assert.match(nav, /feed-page/);
+  assert.match(chats, /js\/chats-page\.js/);
+  assert.match(followers, /js\/followers-page\.js/);
 });
 test('every tone used in data and nav has a CSS definition', () => {
   const css = readdirSync(join(root, 'css')).map((f) => readFileSync(join(root, 'css', f), 'utf8')).join('\n');
